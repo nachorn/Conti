@@ -21,7 +21,7 @@ import { AdGate } from './components/AdGate'
 import { RoomChat } from './components/RoomChat'
 import { useTurnSound } from './useTurnSound'
 import { useRoomVerification } from './useRoomVerification'
-import { gameHref, hostedCardGame, platformAccountHref } from './lib/platform'
+import { cardGameForPage, hostedCardGame, platformAccountHref, publicPageCanonical, publicPageDescription } from './lib/platform'
 import { GameSignIn } from './components/GameSignIn'
 import { beginGameSignIn, consumeGameSignIn } from './lib/gameSignIn'
 import { CosmeticsProvider } from './components/Cosmetics'
@@ -278,15 +278,27 @@ function GameApp() {
   }, [adGate?.required])
 
   useEffect(() => {
-    const pageName = location.pathname === '/conti' || (location.pathname === '/' && hostedGame === 'continental') ? 'Conti'
-      : location.pathname === '/pocha' || (location.pathname === '/' && hostedGame === 'pocha') ? 'La Pocha'
+    const publicGame = cardGameForPage(window.location.hostname, location.pathname)
+    const pageName = publicGame === 'continental' ? 'Conti'
+      : publicGame === 'pocha' ? 'La Pocha'
       : location.pathname === '/game' && state ? (state.gameType === 'pocha' ? 'La Pocha' : 'Conti') : null
-    document.title = pageName ? `${pageName} · NRN Play` : 'NRN Play'
+    const title = pageName ? `${pageName} · NRN Play` : 'NRN Play'
+    const canonicalHref = publicPageCanonical(window.location.hostname, location.pathname)
+    const description = publicPageDescription(window.location.hostname, location.pathname)
+    document.title = title
     const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]')
-    if (canonical) canonical.href = hostedGame ? `${window.location.origin}/`
-      : location.pathname === '/conti' || location.pathname === '/pocha'
-        ? new URL(gameHref(location.pathname === '/conti' ? 'conti' : 'pocha'), 'https://nrnplay.com').href
-        : 'https://nrnplay.com/'
+    if (canonical) canonical.href = canonicalHref
+    for (const [selector, content] of [
+      ['meta[name="description"]', description],
+      ['meta[property="og:title"]', title],
+      ['meta[name="twitter:title"]', title],
+      ['meta[property="og:description"]', description],
+      ['meta[name="twitter:description"]', description],
+      ['meta[property="og:url"]', canonicalHref],
+    ] as const) {
+      const meta = document.querySelector<HTMLMetaElement>(selector)
+      if (meta) meta.content = content
+    }
   }, [location.pathname, lang, state?.gameType, hostedGame])
 
   // When we have a real room (joined), go to /game
@@ -338,7 +350,7 @@ function GameApp() {
     key={gameType}
     gameType={gameType}
     playerName={membership.account?.name}
-    savedGames={<SavedGames games={savedGames.filter(game => game.gameType === gameType)} lang={lang}
+    savedGames={<SavedGames games={savedGames.filter(game => game.gameType === gameType)} gameType={gameType} lang={lang}
       connected={canEnterRoom} resume={resumeSavedGame} forget={removeSavedGame} />}
     onCreateContinental={handleCreateContinental}
     onCreatePocha={handleCreatePocha}

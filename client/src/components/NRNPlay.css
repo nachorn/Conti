@@ -32,6 +32,18 @@
 .nrn-home { width: min(1160px, calc(100% - 80px)); margin: auto; }
 .nrn-hero { padding: 48px 0 30px; }
 .nrn-hero h1 { margin: 0; font-size: clamp(34px, 4vw, 48px); font-weight: 500; line-height: 1.12; letter-spacing: -.04em; }
+.nrn-hero-intro { max-width: 720px; margin: 18px 0 0; color: var(--nrn-muted); font-size: 16px; line-height: 1.7; }
+.nrn-public-nav { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-top: 18px; font-size: 13px; }
+.nrn-public-nav a { display: inline-flex; align-items: center; min-height: 40px; color: #526e2f; text-underline-offset: 4px; }
+.nrn-strategy-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 24px; }
+.nrn-strategy-card { padding: 23px; border: 1px solid var(--nrn-line); border-radius: 12px; background: #fff; }
+.nrn-strategy-card h3 { margin: 10px 0 12px; font-family: 'Outfit', sans-serif; font-size: 20px; font-weight: 500; line-height: 1.35; }
+.nrn-strategy-card h3 a { color: var(--nrn-ink); text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.nrn-strategy-card p { margin: 0; }
+.nrn-first-game { max-width: 820px; margin-top: 32px; }
+.nrn-first-game h2 { margin: 0 0 14px; font-size: 21px; font-weight: 500; }
+.nrn-first-game p { color: var(--nrn-muted); font-size: 14px; line-height: 1.75; }
+.nrn-first-game a { color: #526e2f; text-underline-offset: 3px; }
 .nrn-game-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; }
 .nrn-game-card { display: block; min-width: 0; border: 1px solid var(--nrn-line); border-radius: 14px; overflow: hidden; background: #fff; color: var(--nrn-ink); text-decoration: none; transition: transform .2s, box-shadow .2s, border-color .2s; }
 .nrn-game-card:hover { transform: translateY(-5px); box-shadow: 0 14px 30px #2838280c; border-color: #b4bea9; }
@@ -106,6 +118,10 @@
   .nrn-language button { padding-inline: 6px; min-height: 44px; }
   .nrn-hero { padding: 24px 0 20px; }
   .nrn-hero h1 { font-size: 32px; }
+  .nrn-hero-intro { font-size: 14px; }
+  .nrn-public-nav { column-gap: 18px; font-size: 12px; }
+  .nrn-strategy-grid { grid-template-columns: 1fr; }
+  .nrn-strategy-card { padding: 20px; }
   .nrn-game-grid { grid-template-columns: 1fr; gap: 12px; }
   .nrn-game-card { display: grid; grid-template-columns: clamp(72px, 23vw, 120px) minmax(0, 1fr); }
   .nrn-game-cover { height: auto; }

@@ -41,7 +41,7 @@ test('standings guides are discoverable from every existing public guide and sit
     assert(sitemap.includes(`<loc>https://nrnplay.com/learn/${lang}/standings/</loc>`))
     for (const guide of ['continental', 'pocha', 'help', 'about']) {
       const html = await readFile(publicHtml(`/learn/${lang}/${guide}/`), 'utf8')
-      assert(html.includes(`href="/learn/${lang}/standings/"`), `${lang}/${guide} must link to the standings explanation`)
+      assert(html.includes(`href="https://nrnplay.com/learn/${lang}/standings/"`), `${lang}/${guide} must link to the canonical standings explanation from any game host`)
     }
   }
 })

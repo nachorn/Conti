@@ -20,6 +20,7 @@
 .lobby-header h1 { margin: 5px 0 10px; font-family: 'Outfit', sans-serif; font-size: clamp(2.7rem, 5vw, 4.4rem); font-weight: 600; line-height: 1; letter-spacing: -.055em; }
 .lobby-intro { margin: 0 0 8px; color: var(--lobby-muted); font-size: 1rem; line-height: 1.6; }
 .lobby-rule-link { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; font-size: .83rem; font-weight: 500; }
+.lobby-guide-links { display: flex; flex-wrap: wrap; gap: 4px 20px; }
 .lobby-actions { display: none; }
 .lobby-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
 .lobby-card { display: flex; flex-direction: column; gap: 16px; position: relative; min-width: 0; padding: 32px; border: 1px solid var(--lobby-line); border-radius: 20px; background: #fff; }

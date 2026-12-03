@@ -13,15 +13,16 @@ const compiler = await createServer({
   optimizeDeps: { noDiscovery: true, include: [] },
 })
 try {
-  const { renderPublicPage, publicGameUrl } = await compiler.ssrLoadModule('/src/prerender.tsx')
+  const { renderPublicPage, publicGameUrl, publicPageSummary } = await compiler.ssrLoadModule('/src/prerender.tsx')
   const file = new URL('../dist/index.html', import.meta.url)
   const template = await readFile(file, 'utf8')
   if (!template.includes('<!--app-html-->')) throw new Error('Public lobby build placeholder is missing')
   await writeFile(file, template.replace('<!--app-html-->', renderPublicPage('/')))
-  for (const [path, name, description] of [
-    ['/conti', 'Conti', 'Play Continental Rummy online with friends. Create a private room, make sets and runs, and keep track of your results on NRN Play.'],
-    ['/pocha', 'La Pocha', 'Play La Pocha online with friends. Create a private room, predict your tricks, and keep track of your results on NRN Play.'],
+  for (const [path, name] of [
+    ['/conti', 'Conti'],
+    ['/pocha', 'La Pocha'],
   ]) {
+    const description = publicPageSummary(path)
     const directory = new URL(`../dist${path}/`, import.meta.url)
     await mkdir(directory, { recursive: true })
     const page = template

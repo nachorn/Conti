@@ -3,11 +3,13 @@ import { StaticRouter } from 'react-router-dom'
 import { Home } from './components/Home'
 import { SiteHeader } from './components/SiteHeader'
 import { Lobby } from './components/Lobby'
-import { GAME_ORIGINS, gameSubdomainsEnabled } from './lib/platform'
+import { publicPageCanonical, publicPageDescription } from './lib/platform'
 
 export function publicGameUrl(path: '/conti' | '/pocha') {
-  return gameSubdomainsEnabled ? `${GAME_ORIGINS[path === '/conti' ? 'conti' : 'pocha']}/` : `https://nrnplay.com${path}`
+  return publicPageCanonical('nrnplay.com', path)
 }
+
+export const publicPageSummary = (path: '/' | '/conti' | '/pocha') => publicPageDescription('nrnplay.com', path)
 
 /** Serve the same public pages to crawlers and visitors before React loads. */
 export function renderPublicPage(path: '/' | '/conti' | '/pocha' = '/') {

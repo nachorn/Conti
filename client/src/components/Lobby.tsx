@@ -6,7 +6,7 @@ import { t } from '../i18n'
 import { copyReportToClipboard } from '../lib/reportBug'
 import { SupportProject } from './SupportProject'
 import './Lobby.css'
-import { platformHomeHref } from '../lib/platform'
+import { PLATFORM_ORIGIN, platformHomeHref } from '../lib/platform'
 import { AdPrivacyPreferences } from './AdPrivacyPreferences'
 
 interface LobbyProps {
@@ -43,6 +43,7 @@ export function Lobby({
   const pocha = gameType === 'pocha'
   const title = pocha ? 'La Pocha' : 'Conti'
   const guide = pocha ? 'pocha' : 'continental'
+  const guideRoot = `${PLATFORM_ORIGIN}/learn/${lang}`
   const [createName, setCreateName] = useState(playerName)
   const [createDecks, setCreateDecks] = useState<2 | 3>(2)
   const [joinRoomId, setJoinRoomId] = useState(initialJoinRoomId ?? '')
@@ -98,9 +99,12 @@ export function Lobby({
           <div>
             <h1>{title}</h1>
             <p className="lobby-intro">{pocha
-              ? es ? 'Juego de bazas con baraja española.' : 'Trick-taking game with a Spanish deck.'
-              : es ? 'Juego de cartas de tríos y escalas.' : 'Card game with sets and runs.'}</p>
-            <a className="lobby-rule-link" href={`/learn/${lang}/${guide}/`}>{es ? 'Cómo jugar' : 'How to play'} <span aria-hidden="true">↗</span></a>
+              ? es ? 'Predice cuántas bazas ganarás con una baraja española y juega para acertar. El anfitrión elige la baraja, las rondas y la puntuación antes de empezar.' : 'Predict your tricks with a Spanish deck, then play to make your bid. The host chooses the deck, rounds and scoring before play begins.'
+              : es ? 'Forma tríos y escalas para completar siete contratos. Cierra la ronda y deja la menor puntuación posible en tu mano.' : 'Build sets and runs to complete seven contracts. Go out and aim to leave as few points as possible in your hand.'}</p>
+            <nav className="lobby-guide-links" aria-label={es ? `Aprender ${title}` : `Learn ${title}`}>
+              <a className="lobby-rule-link" href={`${guideRoot}/${guide}/`}>{es ? 'Cómo jugar' : 'How to play'} <span aria-hidden="true">↗</span></a>
+              <a className="lobby-rule-link" href={`${guideRoot}/${guide}-strategy/`}>{es ? 'Decisiones de estrategia' : 'Strategy decisions'} <span aria-hidden="true">↗</span></a>
+            </nav>
           </div>
         </header>
 
@@ -166,7 +170,7 @@ export function Lobby({
               <li><strong>{es ? 'Compartir invitación' : 'Share an invitation'}</strong><p>{es ? 'Envía el enlace o el código de 4 cifras.' : 'Send the link or 4-digit room code.'}</p></li>
               <li><strong>{es ? 'Iniciar partida' : 'Start the game'}</strong><p>{es ? 'El anfitrión puede empezar cuando haya al menos dos jugadores.' : 'The host can start once at least two players have joined.'}</p></li>
             </ol>
-            <a href={`/learn/${lang}/${guide}/`}>{es ? 'Reglas completas' : 'Full rules'} <span aria-hidden="true">→</span></a>
+            <a href={`${guideRoot}/${guide}/`}>{es ? 'Reglas completas' : 'Full rules'} <span aria-hidden="true">→</span></a>
           </div>
         </details>
 
@@ -175,11 +179,11 @@ export function Lobby({
         <footer className="lobby-footer">
           <span>NRN Play <span aria-hidden="true">·</span> {title}</span>
           <nav className="lobby-legal-links" aria-label={es ? 'Información del servicio' : 'Service information'}>
-            <a href={`/learn/${lang}/help/`}>{es ? 'Ayuda' : 'Help'}</a>
-            <a href={`/learn/${lang}/standings/`}>{es ? 'Resultados y ligas' : 'Results and leagues'}</a>
-            <a href={`/learn/${lang}/about/`}>{es ? 'Contacto' : 'Contact'}</a>
-            <a href={`/privacy.html#${lang}`}>{es ? 'Privacidad' : 'Privacy'}</a>
-            <a href={`/terms.html#${lang}`}>{es ? 'Términos' : 'Terms'}</a>
+            <a href={`${guideRoot}/help/`}>{es ? 'Ayuda' : 'Help'}</a>
+            <a href={`${guideRoot}/standings/`}>{es ? 'Resultados y ligas' : 'Results and leagues'}</a>
+            <a href={`${guideRoot}/about/`}>{es ? 'Contacto' : 'Contact'}</a>
+            <a href={`${PLATFORM_ORIGIN}/privacy.html#${lang}`}>{es ? 'Privacidad' : 'Privacy'}</a>
+            <a href={`${PLATFORM_ORIGIN}/terms.html#${lang}`}>{es ? 'Términos' : 'Terms'}</a>
             <AdPrivacyPreferences lang={lang} />
             <button type="button" className="lobby-report-bug-btn" onClick={async () => {
               if (await copyReportToClipboard({ screen: `${gameType}-lobby`, error: error ?? undefined })) {
