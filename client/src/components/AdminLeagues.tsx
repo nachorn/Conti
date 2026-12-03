@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { AdminLeagueDetail } from '@shared/platformAdmin'
 import type { Lang } from '../i18n'
 import { AdminLeaguesController, type LeagueFilters } from '../lib/adminLeagues'
+import { pochaLeaguePointsNumberFormat } from '../lib/leagues'
 import './AdminLeagues.css'
 
 export function AdminLeagues({ lang, onSessionExpired }: { lang: Lang; onSessionExpired: () => void }) {
@@ -58,22 +59,28 @@ export function AdminLeagues({ lang, onSessionExpired }: { lang: Lang; onSession
 
 function LeagueDetail({ league, lang }: { league: AdminLeagueDetail; lang: Lang }) {
   const es = lang === 'es', date = (value: number) => new Date(value).toLocaleDateString(es ? 'es-ES' : 'en-US')
+  const pochaPoints = league.ratingSystem === 'pocha_points'
+  const points = pochaPoints ? pochaLeaguePointsNumberFormat(lang) : new Intl.NumberFormat(lang, { maximumFractionDigits: 2 })
   return <>
     <h3 className="admin-league-detail-title">{league.name}</h3>
     <p className="dashboard-note">{league.gameType === 'continental' ? 'Conti' : 'Pocha'} · {es ? 'Creador' : 'Creator'}: {league.ownerName} · {league.closedAt === null ? (es ? 'Abierta' : 'Open') : `${es ? 'Cerrada' : 'Closed'} ${date(league.closedAt)}`}</p>
-    <div className="admin-league-totals"><span><strong>{league.memberCount}</strong>{es ? 'Jugadores' : 'Players'}</span><span><strong>{league.gameCount}</strong>{es ? 'Partidas' : 'Games'}</span><span><strong>{league.minGames}</strong>{es ? 'Mínimo para clasificación' : 'Games to qualify'}</span></div>
+    <div className={`admin-league-totals${pochaPoints ? ' admin-league-totals--points' : ''}`}><span><strong>{league.memberCount}</strong>{es ? 'Jugadores' : 'Players'}</span><span><strong>{league.gameCount}</strong>{es ? 'Partidas' : 'Games'}</span>{!pochaPoints && <span><strong>{league.minGames}</strong>{es ? 'Mínimo para clasificación' : 'Games to qualify'}</span>}</div>
     <h4>{es ? 'Clasificación y jugadores' : 'Standings and players'}</h4>
-    <p className="dashboard-note">TrueSkill · {es ? 'Sin puesto hasta completar el mínimo de partidas.' : 'Unranked until the minimum number of games is completed.'}</p>
+    <p className="dashboard-note">{pochaPoints ? (es ? 'Puesto desde la primera partida.' : 'Ranked from the first game.') : (es ? 'TrueSkill · Sin puesto hasta completar el mínimo de partidas.' : 'TrueSkill · Unranked until the minimum number of games is completed.')}</p>
     <div className="dashboard-table-scroll"><table className="dashboard-report-table admin-league-standings"><thead><tr>
-      <th scope="col">#</th><th scope="col">{es ? 'Jugador' : 'Player'}</th><th scope="col">{es ? 'Rating' : 'Rating'}</th><th scope="col">{es ? 'Partidas' : 'Games'}</th><th scope="col">{es ? 'Victorias' : 'Wins'}</th><th scope="col">{es ? 'Empates' : 'Draws'}</th><th scope="col">{es ? 'Derrotas' : 'Losses'}</th><th scope="col">%</th>
+      <th scope="col">#</th><th scope="col">{es ? 'Jugador' : 'Player'}</th><th scope="col">{pochaPoints ? (es ? 'Puntos de liga' : 'League points') : 'Rating'}</th><th scope="col">{es ? 'Partidas' : 'Games'}</th><th scope="col">{es ? 'Victorias' : 'Wins'}</th>
+      {!pochaPoints && <><th scope="col">{es ? 'Empates' : 'Draws'}</th><th scope="col">{es ? 'Derrotas' : 'Losses'}</th><th scope="col">%</th></>}
     </tr></thead><tbody>{league.standings.map(row => <tr key={row.memberId}>
-      <td>{row.rank ?? '—'}</td><th scope="row"><strong>{row.name}</strong><small>{row.isOwner ? `${es ? 'Creador' : 'Creator'} · ` : ''}{es ? 'Desde' : 'Joined'} {date(row.joinedAt)}{row.provisional ? ` · ${es ? 'Provisional' : 'Provisional'}` : ''}</small></th>
-      <td>{row.rating.toLocaleString(es ? 'es-ES' : 'en-US', { maximumFractionDigits: 2 })}</td><td>{row.played}</td><td>{row.wins}</td><td>{row.draws}</td><td>{row.losses}</td><td>{row.winRate}%</td>
+      <td>{row.rank ?? '—'}</td><th scope="row"><strong>{row.name}</strong><small>{row.isOwner ? `${es ? 'Creador' : 'Creator'} · ` : ''}{es ? 'Desde' : 'Joined'} {date(row.joinedAt)}{row.provisional ? ` · ${pochaPoints ? (es ? 'Sin partidas' : 'No games yet') : 'Provisional'}` : ''}</small></th>
+      <td>{points.format(row.rating)}</td><td>{row.played}</td><td>{row.wins}</td>
+      {!pochaPoints && <><td>{row.draws}</td><td>{row.losses}</td><td>{row.winRate}%</td></>}
     </tr>)}</tbody></table></div>
     <details className="dashboard-details"><summary>{es ? 'Últimas partidas' : 'Recent games'} <span>{league.recentGames.length}</span></summary>
       {!league.recentGames.length && <p className="dashboard-note">{es ? 'Aún no hay partidas registradas.' : 'No recorded games yet.'}</p>}
       <div className="admin-league-games">{league.recentGames.map(game => <article key={game.id}><h5><time dateTime={new Date(game.finishedAt).toISOString()}>{new Date(game.finishedAt).toLocaleString(es ? 'es-ES' : 'en-US')}</time></h5>
-        <ol>{game.players.map(player => <li key={player.memberId}><span>{player.position}. {player.name}</span><strong>{player.score} {es ? 'pts' : 'pts'}</strong></li>)}</ol>
+        <ol>{game.players.map(player => <li key={player.memberId}><span>{player.position}. {player.name}</span><strong>{player.score} {pochaPoints ? (es ? 'pt de mesa' : 'table pts') : 'pts'}
+          {player.leaguePoints !== undefined && <small>{points.format(player.leaguePoints)} {es ? 'pt de liga' : 'league pts'}</small>}
+        </strong></li>)}</ol>
       </article>)}</div>
     </details>
   </>

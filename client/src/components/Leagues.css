@@ -52,6 +52,7 @@
 .league-points strong { color: #efd18b; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
 .league-points span { color: #bfcdc3; font-size: .7rem; }
 .league-player-stats { grid-column: 2 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem; margin: .2rem 0 0; }
+.league-player-stats--points { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .league-player-stats dt { font-size: .65rem; color: #bfcdc3; overflow-wrap: anywhere; }
 .league-player-stats dd { margin: .2rem 0 0; color: #faf4e5; font-size: .85rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .league-games > li { border-top: 1px solid #ffffff21; }
@@ -63,6 +64,8 @@
 .league-games details li { display: flex; justify-content: space-between; gap: .7rem; padding: .35rem 0; color: #bfcdc3; font-size: .8rem; }
 .league-games details li span { overflow-wrap: anywhere; }
 .league-games details li strong { flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.league-game-score { display: grid; gap: .15rem; text-align: right; }
+.league-game-score small { color: #efd18b; font-size: .75rem; }
 .league-close { padding-top: 1rem; margin-top: 1.5rem; border-top: 1px solid #ffffff21; }
 .league-close > strong { font-size: .9rem; }
 .league-close > p, .membership-dialog .league-close > p { color: #bfcdc3; font-size: .78rem; }

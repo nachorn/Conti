@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
-import { createLeagueSimulations } from './fixtures/leagueSimulation.js'
+import { createLeagueSimulations, displayedPochaPoints, expectedPochaMatchPoints } from './fixtures/leagueSimulation.js'
 
 test('five-account league examples replay real scoring and ratings across wins, shared places and qualification', async () => {
   const simulations = createLeagueSimulations()
@@ -14,31 +14,56 @@ test('five-account league examples replay real scoring and ratings across wins, 
     assert.deepEqual(simulation.results[1].players.filter(p => p.position === 1).map(p => p.name).sort(), ['Alba', 'Eva'])
     const afterThree = simulation.stages[3].standings
     assert.equal(afterThree.find(row => row.name === 'Eva')!.played, 2)
-    assert.equal(afterThree.find(row => row.name === 'Eva')!.rank, null)
+    const eva = afterThree.find(row => row.name === 'Eva')!
+    if (simulation.gameType === 'pocha') {
+      assert.equal(simulation.minGames, 1)
+      assert.notEqual(eva.rank, null)
+      assert.equal(eva.provisional, false)
+      for (const { completed, standings } of simulation.stages) {
+        for (const player of standings) {
+          let total = 0
+          let wins = 0
+          for (const game of simulation.results.slice(0, completed)) {
+            const index = game.players.findIndex(entry => entry.name === player.name)
+            if (index < 0) continue
+            total += expectedPochaMatchPoints(game.players.map(entry => entry.score))[index]
+            if (game.players[index].position === 1) wins++
+          }
+          assert.equal(player.rating, displayedPochaPoints(total))
+          assert.equal(player.wins, wins)
+        }
+      }
+    } else {
+      assert.equal(simulation.minGames, 3)
+      assert.equal(eva.rank, null)
+      assert(eva.provisional)
+    }
     assert(afterThree.filter(row => row.name !== 'Eva').every(row => row.played === 3 && row.rank !== null && !row.provisional))
     assert(simulation.stages[4].standings.every(row => !row.provisional && row.rank !== null))
     assert(simulation.stages[5].standings.every(row => row.played === (row.name === 'Eva' ? 4 : 5)))
   }
-  const publicEvidence = { scope: 'Fixtures locales deterministas de puntuación y clasificación real; no son cuentas reales ni nuevas partidas Socket.IO',
+  const publicEvidence = { scope: 'Ejemplos reproducibles de puntuación y clasificación con cuentas ficticias',
     accounts: ['Alba', 'Bruno', 'Carla', 'Dani', 'Eva'],
     examples: simulations.map(({ gameType, minGames, results, stages }) => ({ gameType, minGames,
       matches: results.map((result, i) => ({ day: i + 1, scores: result.players.map(({ name, score, position }) => ({ name, score, position })) })), stages })) }
   const output = fileURLToPath(new URL('../../output/nrn-security-review/', import.meta.url))
   await mkdir(output, { recursive: true })
   await writeFile(output + '/league-simulations.json', JSON.stringify(publicEvidence, null, 2) + '\n')
-  const report = ['# Ejemplos reproducibles de ligas', '', publicEvidence.scope, '', 'Cinco cuentas ficticias; mínimo de clasificación: 3 partidas. Los empates del resultado y los de clasificación son conceptos distintos.', '']
+  const report = ['# Ejemplos reproducibles de ligas', '', publicEvidence.scope, '', 'Conti clasifica a partir de tres partidas. Pocha clasifica desde la primera partida.', '']
   for (const example of publicEvidence.examples) {
-    report.push(`## ${example.gameType === 'continental' ? 'Conti' : 'Pocha'}`, '')
+    const pocha = example.gameType === 'pocha'
+    const label = pocha ? 'Puntos de liga' : 'TrueSkill'
+    report.push(`## ${pocha ? 'Pocha' : 'Conti'}`, '')
     for (const completed of [0, 2, 3, 4, 5]) {
-      report.push(`### Después de ${completed} jornadas`, '', '| Cuenta | Partidas | Rating real | Puesto | V / E / D | Provisional |', '| --- | ---: | ---: | ---: | --- | --- |')
-      for (const row of example.stages[completed].standings) report.push(`| ${row.name} | ${row.played} | ${row.rating.toFixed(2)} | ${row.rank ?? '—'} | ${row.wins} / ${row.draws} / ${row.losses} | ${row.provisional ? 'Sí' : 'No'} |`)
+      report.push(`### Después de ${completed} jornadas`, '', `| Cuenta | Partidas | ${label} | Puesto | V / E / D | Provisional |`, '| --- | ---: | ---: | ---: | --- | --- |')
+      for (const row of example.stages[completed].standings) report.push(`| ${row.name} | ${row.played} | ${row.rating.toFixed(pocha ? 3 : 2)} | ${row.rank ?? '—'} | ${row.wins} / ${row.draws} / ${row.losses} | ${row.provisional ? 'Sí' : 'No'} |`)
       report.push('')
     }
     report.push('### Resultado con empate (jornada 2)', '', '| Cuenta | Puntos | Puesto en la partida |', '| --- | ---: | ---: |')
     for (const row of example.matches[1].scores) report.push(`| ${row.name} | ${row.score} | ${row.position} |`)
     report.push('')
   }
-  report.push('Los puntos de Conti se calculan con Room.endRound sobre manos finales declaradas. En Pocha, repartos controlados de una carta pasan por pujas, jugadas legales, resolución de baza y puntuación reales. No se crean usuarios ni sesiones; no se consultan servicios externos. Las pruebas previas de 3+3 partidas Socket.IO complementan este ejemplo y son otra ejecución.', '')
+  report.push('Los puntos de Conti se calculan con Room.endRound sobre manos finales declaradas. En Pocha, repartos controlados de una carta pasan por pujas, jugadas legales, resolución de baza y puntuación reales. Las pruebas de tres partidas por juego mediante Socket.IO complementan este ejemplo.', '')
   await writeFile(output + '/league-simulations.md', report.join('\n'))
 })
 

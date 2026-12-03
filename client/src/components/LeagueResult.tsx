@@ -1,6 +1,6 @@
 import type { Lang } from '../i18n'
 import { leagueAccountHash } from '../lib/leagueLinks'
-import { isLeagueResultReceipt } from '../lib/leagues'
+import { isLeagueResultReceipt, pochaLeaguePointsNumberFormat } from '../lib/leagues'
 import { platformAccountHref } from '../lib/platform'
 import { useLeagueRead } from '../useLeagueRead'
 import './Leagues.css'
@@ -24,7 +24,7 @@ export function LeagueResult({ token, matchId, roomId, lang }: {
     id: receipt.league.id, seasonId: receipt.season?.id })
   return <section className="league-result" aria-label={es ? 'Resultado de liga' : 'League result'} aria-live="polite">
     {receipt.status === 'counted' ? <><strong>{es ? 'Esta partida contó para tu liga' : 'This game counted for your league'}</strong>
-      <RatingChange rating={receipt.rating} lang={lang} />
+      {receipt.ratingSystem === 'pocha_points' ? <PochaPointsChange rating={receipt.rating} lang={lang} /> : <RatingChange rating={receipt.rating} lang={lang} />}
     </> : <><strong>{es ? 'Esta partida no contó para la liga' : 'This game did not count for the league'}</strong>
       <p>{receipt.reason === 'participants_changed'
         ? (es ? 'Los jugadores de la mesa cambiaron después de empezar.' : 'The players at the table changed after the game began.')
@@ -33,6 +33,14 @@ export function LeagueResult({ token, matchId, roomId, lang }: {
     <a href={href}>{es ? 'Ver clasificación de' : 'View standings for'} {receipt.league.name}</a>
     {receipt.season?.name && <small>{receipt.season.name}</small>}
   </section>
+}
+
+function PochaPointsChange({ rating, lang }: { rating: { after: number; change: number }; lang: Lang }) {
+  const es = lang === 'es'
+  const points = pochaLeaguePointsNumberFormat(lang)
+  return <p className="league-result-rating">
+    +{points.format(rating.change)} {es ? 'puntos de liga' : 'league points'} <span>· Total {points.format(rating.after)}</span>
+  </p>
 }
 
 function RatingChange({ rating, lang }: { rating: { before: number; after: number; change: number }; lang: Lang }) {

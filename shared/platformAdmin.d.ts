@@ -1,5 +1,5 @@
 import type { PersonalStatsTotals } from './personalStats.js'
-import type { LeagueGame, LeagueGameType, LeagueStanding } from './leagues.js'
+import type { LeagueGame, LeagueGameType, LeagueRatingSystem, LeagueStanding } from './leagues.js'
 
 export interface AdminLeagueSummary {
   id: string
@@ -21,7 +21,7 @@ export interface AdminLeaguesResponse {
   leagues: AdminLeagueSummary[]
 }
 export interface AdminLeagueDetail extends AdminLeagueSummary {
-  ratingSystem: 'trueskill'
+  ratingSystem: LeagueRatingSystem
   standings: (Omit<LeagueStanding, 'isMe'> & { joinedAt: number; isOwner: boolean })[]
   recentGames: LeagueGame[]
 }

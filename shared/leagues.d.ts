@@ -1,4 +1,5 @@
 export type LeagueGameType = 'pocha' | 'continental'
+export type LeagueRatingSystem = 'trueskill' | 'pocha_points'
 
 export interface RoomLeagueSummary {
   id: string
@@ -40,7 +41,7 @@ export type LeagueResultReceipt = {
   league: Pick<RoomLeagueSummary, 'id' | 'name' | 'gameType'>
   season?: Pick<LeagueSeason, 'id' | 'name'>
 } & (
-  | { status: 'counted'; rating: LeagueRatingChange }
+  | { status: 'counted'; rating: LeagueRatingChange; ratingSystem?: 'pocha_points' }
   | { status: 'not_counted'; reason: 'participants_changed' | 'result_unavailable' }
 )
 
@@ -48,7 +49,7 @@ export interface LeagueStanding {
   memberId: string
   name: string
   rank: number | null
-  /** Conservative TrueSkill estimate, mu - 3 sigma, rounded for display. */
+  /** Pocha league points or the conservative TrueSkill estimate, rounded for display. */
   rating: number
   played: number
   wins: number
@@ -63,12 +64,12 @@ export interface LeagueGame {
   id: string
   finishedAt: number
   playerCount: number
-  players: { memberId: string; name: string; position: number; score: number }[]
+  players: { memberId: string; name: string; position: number; score: number; leaguePoints?: number }[]
 }
 
 export interface LeagueDetail extends LeagueSummary {
   inviteCode: string
-  ratingSystem: 'trueskill'
+  ratingSystem: LeagueRatingSystem
   ratingVersion: 1
   standings: LeagueStanding[]
   recentGames: LeagueGame[]

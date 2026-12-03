@@ -34,6 +34,21 @@ test('league details preserve standings and scores while stripping private data 
     { ...raw.league, recentGames: Array(51).fill(raw.league.recentGames[0]) }]) assert.equal(readAdminLeagueDetail({ ...raw, league: changed }), null)
 })
 
+test('admin Pocha detail preserves league and table points and strips private fields', () => {
+  const raw = detail()
+  const game = raw.league.recentGames[0]
+  const pocha = { ...raw.league, ratingSystem: 'pocha_points',
+    standings: raw.league.standings.map((row, index) => ({ ...row, rating: index === 0 ? 3.25 : .75 })),
+    recentGames: [{ ...game, players: game.players.map((row, index) => ({ ...row, leaguePoints: index === 0 ? 3.25 : .75, accountId: 'private' })) }],
+  }
+  const parsed = readAdminLeagueDetail({ ...raw, league: pocha })
+  assert.equal(parsed?.ratingSystem, 'pocha_points')
+  assert.deepEqual(parsed?.recentGames[0].players.map(player => [player.score, player.leaguePoints]), [[30, 3.25], [10, .75]])
+  assert.equal(JSON.stringify(parsed).includes('private'), false)
+  assert.equal(readAdminLeagueDetail({ ...raw, league: { ...pocha, gameType: 'continental' } }), null)
+  assert.equal(readAdminLeagueDetail({ ...raw, league: { ...pocha, recentGames: [{ ...game, players: game.players.map(row => ({ ...row, leaguePoints: Infinity })) }] } }), null)
+})
+
 test('league searches and details use only GET with the current account and same-origin proof', async t => {
   scope(t)
   const calls: { path: string; init?: RequestInit }[] = []

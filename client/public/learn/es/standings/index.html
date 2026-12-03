@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Cómo TrueSkill calcula tu nivel, cuándo entras en la clasificación y qué pasa si hay un empate.">
+<meta name="description" content="Cómo se suman los puntos de liga en La Pocha y cómo funciona TrueSkill en Conti.">
 <meta name="theme-color" content="#092a20">
-<title>Cómo funciona el ranking de tu liga · NRN Play</title>
+<title>Cómo se calcula la clasificación de tu liga · NRN Play</title>
 <link rel="canonical" href="https://nrnplay.com/learn/es/standings/">
 <link rel="alternate" hreflang="es" href="https://nrnplay.com/learn/es/standings/">
 <link rel="alternate" hreflang="en" href="https://nrnplay.com/learn/en/standings/">
@@ -18,10 +18,21 @@
   <a class="language" href="/learn/en/standings/" lang="en" hreflang="en">English</a>
 </header>
 <main id="main-content">
-  <h1>Cómo funciona el ranking de tu liga</h1>
-  <p class="intro">TrueSkill calcula tu nivel en la liga a partir de las partidas que juegas. Cada liga tiene su propia clasificación.</p>
+  <h1>Cómo se calcula la clasificación de tu liga</h1>
+  <nav class="game-links" aria-label="Juegos"><a href="#pocha">La Pocha</a><a href="#rating">Conti</a></nav>
+  <section id="pocha">
+    <h2>La Pocha por puntos de liga</h2>
+    <p>Entras en la clasificación desde tu primera partida. Sumas los puntos de liga de cada partida que juegas. Si faltas, tu total se queda igual.</p>
+    <ol class="rating-steps">
+      <li><strong>Puesto.</strong> El primero recibe tantos puntos como jugadores haya en la mesa. Cada puesto siguiente vale un punto menos. Si hay empate, se promedian los puntos de esos puestos.</li>
+      <li><strong>Margen.</strong> Toma la diferencia con la siguiente puntuación distinta por debajo y réstale la diferencia con la siguiente por encima. Divide por la diferencia entre el mayor y el menor marcador y multiplica por 0,25. Si no hay vecino, su diferencia es cero. Si todos empatan, el ajuste es cero.</li>
+      <li><strong>Victoria.</strong> Cada jugador con el marcador más alto recibe un punto extra.</li>
+    </ol>
+    <p class="rating-movement" data-example="pocha-points">Con marcadores de 80, 50 y 50, el primero suma <data value="4.250">4,250</data> puntos de liga. Los dos empatados suman <data value="1.250">1,250</data> cada uno.</p>
+    <p>Quien más puntos acumula va primero. Si dos jugadores tienen el mismo total, comparten puesto. Los totales se muestran con tres decimales.</p>
+  </section>
   <section id="rating">
-    <h2 id="results">¿Por qué sube o baja mi nivel?</h2>
+    <h2 id="results">Conti con TrueSkill</h2>
     <p>Cuenta <strong>en qué puesto quedaste, con quién jugaste y si hubo empates</strong>. Superar a un favorito suele ayudarte más que superar a alguien con un nivel más bajo. Con los mismos rivales y los mismos puestos, ganar por 1 o por 50 puntos vale igual.</p>
     <p>TrueSkill estima tu nivel y le resta un margen de duda. Al principio conoce poco de ti. Con más partidas suele reducir ese margen, así que tu nivel puede subir incluso si no ganas.</p>
   </section>
@@ -36,7 +47,7 @@
   </section>
   <section>
     <h2 id="provisional">¿Cuándo tengo un puesto?</h2>
-    <p>Cada liga pide un mínimo de partidas por jugador. Tu nivel cambia desde la primera. Hasta llegar al mínimo, apareces como <strong>provisional</strong>.</p>
+    <p>Cada liga de Conti pide un mínimo de partidas por jugador. Tu nivel cambia desde la primera. Hasta llegar al mínimo, apareces como <strong>provisional</strong>.</p>
     <p id="order">El nivel más alto va primero. Si dos personas tienen el mismo nivel, decide quién tiene más victorias y después quién tiene mejor porcentaje de victorias. Si todo coincide, comparten puesto.</p>
     <table id="example" data-example="league-standings">
       <caption>Ejemplo con un mínimo de 3 partidas</caption>
@@ -47,8 +58,8 @@
       </tbody>
     </table>
     <p>Bruno ya tiene puesto. A Eva le falta una partida, aunque su nivel sea más alto.</p>
-    <p id="eligible" class="note">Para que una partida cuente, el anfitrión elige la liga antes de empezar y todos terminan con sus cuentas de miembros, sin bots ni abandonos.</p>
   </section>
+  <section id="eligible"><h2>Qué partidas cuentan</h2><p>El anfitrión elige la liga antes de empezar y todos terminan con sus cuentas de miembros, sin bots ni abandonos.</p></section>
 </main>
 <footer class="site-footer"><a href="/account">Mi panel</a><a href="/learn/es/help/">Ayuda</a></footer>
 </body>

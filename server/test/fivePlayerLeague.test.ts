@@ -11,7 +11,9 @@ import { io, type Socket } from 'socket.io-client'
 import { drivePochaGame } from './audit/pochaFivePlayerDriver.js'
 import { driveContiGame } from './audit/contiFivePlayerDriver.js'
 import { initialLeagueRating, updateLeagueRatings, leagueRatingPoints } from '../src/leagueRating.js'
+import type { DurableGameResult } from '../src/personalStats.js'
 import type { GameState } from '../src/types.js'
+import { displayedPochaPoints, expectedPochaMatchPoints } from './fixtures/leagueSimulation.js'
 
 test('five human accounts play three real league games per game through Socket.IO, persist and replay ratings', { timeout: 180_000 }, async () => {
   const started = performance.now()
@@ -151,14 +153,18 @@ test('five human accounts play three real league games per game through Socket.I
         assert.equal(lastAudit.eligible, true)
         const table = await api(`/api/leagues/${league.id}`, humans[0].token)
         assert.equal(table.gameCount, match + 1); assert.equal(table.memberCount, 5)
+        assert.equal(table.ratingSystem, gameType === 'pocha' ? 'pocha_points' : 'trueskill')
+        assert.equal(table.minGames, gameType === 'pocha' ? 1 : 3)
         assert(table.standings.every((r: any) => r.played === match + 1))
         const recent = table.recentGames[0]
         assert.equal(recent.playerCount, 5)
-        for (const final of result.finalScores) {
+        const matchPoints = gameType === 'pocha' ? expectedPochaMatchPoints(result.finalScores.map(player => player.score)) : null
+        for (const [index, final] of result.finalScores.entries()) {
           const recorded = recent.players.find((p: any) => p.name === final.name)
           const position = 1 + result.finalScores.filter(other => gameType === 'pocha' ? other.score > final.score : other.score < final.score).length
           assert.equal(recorded.score, final.score, 'HTTP league score equals the played engine result')
           assert.equal(recorded.position, position, 'Ties and final places follow the rules of this game')
+          assert.equal(recorded.leaguePoints, matchPoints ? displayedPochaPoints(matchPoints[index]) : undefined)
         }
         for (const human of humans) {
           const stats = await api(`/api/membership/stats?gameType=${gameType}`, human.token)
@@ -179,19 +185,29 @@ test('five human accounts play three real league games per game through Socket.I
       }
       const stored = JSON.parse(await readFile(games, 'utf8'))
       const ratings = new Map(humans.map(h => [h.account.id, initialLeagueRating()]))
-      const results = stored.results.filter((r: any) => r.leagueId === league.id).sort((a: any, b: any) => a.finishedAt - b.finishedAt || a.id.localeCompare(b.id))
+      const totalPoints = new Map(humans.map(h => [h.account.id, 0]))
+      const results = (stored.results as DurableGameResult[]).filter(result => result.leagueId === league.id)
+        .sort((a, b) => a.finishedAt - b.finishedAt || a.id.localeCompare(b.id))
       assert.equal(results.length, 3)
       for (const result of results) {
-        assert.equal(new Set(result.players.map((p: any) => p.accountId)).size, 5)
-        for (const [key, value] of updateLeagueRatings(result.players.map((p: any) => ({ id: p.accountId, ...ratings.get(p.accountId)!, position: p.position })))) ratings.set(key, value)
+        assert.equal(new Set(result.players.map(player => player.accountId)).size, 5)
+        if (gameType === 'pocha') {
+          const points = expectedPochaMatchPoints(result.players.map(player => player.score))
+          result.players.forEach((player, i) => totalPoints.set(player.accountId!, totalPoints.get(player.accountId!)! + points[i]))
+        } else {
+          const changes = updateLeagueRatings(result.players.map(player => ({ id: player.accountId!, ...ratings.get(player.accountId!)!, position: player.position })))
+          for (const [accountId, rating] of changes) ratings.set(accountId, rating)
+        }
       }
       const table = await api(`/api/leagues/${league.id}`, humans[0].token)
       for (const row of table.standings) {
         const member = stored.leagues.find((l: any) => l.id === league.id).members.find((m: any) => m.id === row.memberId)
-        assert.equal(row.rating, leagueRatingPoints(ratings.get(member.accountId)!))
+        const expected = gameType === 'pocha' ? displayedPochaPoints(totalPoints.get(member.accountId)!) : leagueRatingPoints(ratings.get(member.accountId)!)
+        assert.equal(row.rating, expected)
         assert.equal(row.provisional, false); assert.notEqual(row.rank, null)
       }
-      receipt.checks[gameType] = { exactTrueSkillReplay: true, individualStatsForAllFive: true, rematchDeduplication: true, privateHands: true, humanEligibleThroughout: true }
+      receipt.checks[gameType] = { ...(gameType === 'pocha' ? { exactPochaPointsReplay: true } : { exactTrueSkillReplay: true }),
+        individualStatsForAllFive: true, rematchDeduplication: true, privateHands: true, humanEligibleThroughout: true }
       await saveReceipt()
     }
     const before = await Promise.all(leagues.map(l => api(`/api/leagues/${l.id}`, humans[0].token)))

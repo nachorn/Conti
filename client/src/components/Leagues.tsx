@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import type { LeagueDetail, LeagueGameType } from '@shared/leagues'
 import type { Lang } from '../i18n'
 import type { LeagueAccountTarget } from '../lib/leagueLinks'
+import { pochaLeaguePointsNumberFormat } from '../lib/leagues'
 import { useLeagues, type LeagueError } from '../useLeagues'
 import { LeagueInviteLinks, LeagueJoinInvitation } from './LeagueInvites'
 import './Leagues.css'
@@ -65,7 +66,7 @@ export function Leagues({ token, gameType, lang, active, onSignIn, target, onTar
     event.preventDefault()
     const fields = new FormData(event.currentTarget)
     const ok = form === 'create'
-      ? await leagues.createLeague(String(fields.get('leagueName') ?? '').trim(), gameType, Number(fields.get('minGames')))
+      ? await leagues.createLeague(String(fields.get('leagueName') ?? '').trim(), gameType, gameType === 'pocha' ? 1 : Number(fields.get('minGames')))
       : await leagues.joinLeague(String(fields.get('inviteCode') ?? '').trim().toUpperCase())
     if (ok) { setForm(null); setName(''); setCode('') }
   }
@@ -82,7 +83,7 @@ export function Leagues({ token, gameType, lang, active, onSignIn, target, onTar
       onCancel={() => { leagues.clearError(); onTargetHandled?.() }} /> : <>
       <div className="leagues-heading"><h3 id={titleId} tabIndex={-1} ref={title}>{es ? `Tus ligas de ${gameName(gameType)}` : `Your ${gameName(gameType)} leagues`}</h3>
         <button type="button" className="membership-text" disabled={leagues.loading || leagues.busy} onClick={() => void leagues.refresh()}>{es ? 'Actualizar' : 'Refresh'}</button></div>
-      <p className="leagues-intro"><a href={`/learn/${lang}/standings/`}>{es ? 'Cómo se calcula la clasificación' : 'How standings work'}</a></p>
+      <p className="leagues-intro"><a href={`/learn/${lang}/standings/#${gameType === 'pocha' ? 'pocha' : 'rating'}`}>{es ? 'Cómo se calcula la clasificación' : 'How standings work'}</a></p>
       <div className="leagues-entry-actions">
         <button className="membership-primary" type="button" disabled={leagues.busy} aria-expanded={form === 'create'} onClick={() => changeForm(form === 'create' ? null : 'create')}>{es ? 'Crear liga' : 'Create league'}</button>
         <button className="membership-secondary" type="button" disabled={leagues.busy} aria-expanded={form === 'join'} onClick={() => changeForm(form === 'join' ? null : 'join')}>{es ? 'Unirme con un código' : 'Join with a code'}</button>
@@ -93,9 +94,11 @@ export function Leagues({ token, gameType, lang, active, onSignIn, target, onTar
           <label htmlFor="league-name">{es ? 'Nombre de la liga' : 'League name'}</label>
           <input id="league-name" name="leagueName" autoComplete="off" required maxLength={60} value={name} onChange={event => setName(event.target.value)} placeholder={es ? 'Las cartas del domingo' : 'Sunday card club'} />
           <p><strong>{es ? 'Juego' : 'Game'}:</strong> {gameName(gameType)}</p>
-          <label htmlFor="league-min-games">{es ? 'Partidas mínimas para clasificarse' : 'Games needed to qualify'}</label>
-          <input id="league-min-games" name="minGames" type="number" inputMode="numeric" required min={1} max={50} value={minGames} onChange={event => setMinGames(Number(event.target.value))} aria-describedby="league-min-games-help" />
-          <p id="league-min-games-help">{es ? 'Hasta completar este mínimo, el jugador aparece como provisional. El juego y este mínimo quedan fijados al crear la liga.' : 'Players stay provisional until they complete this minimum. The game and minimum are fixed when you create the league.'}</p>
+          {gameType === 'continental' && <>
+            <label htmlFor="league-min-games">{es ? 'Partidas mínimas para clasificarse' : 'Games needed to qualify'}</label>
+            <input id="league-min-games" name="minGames" type="number" inputMode="numeric" required min={1} max={50} value={minGames} onChange={event => setMinGames(Number(event.target.value))} aria-describedby="league-min-games-help" />
+            <p id="league-min-games-help">{es ? 'Hasta completar este mínimo, el jugador aparece como provisional. El juego y este mínimo quedan fijados al crear la liga.' : 'Players stay provisional until they complete this minimum. The game and minimum are fixed when you create the league.'}</p>
+          </>}
         </> : <>
           <label htmlFor="league-invite-code">{es ? 'Código de la liga' : 'League code'}</label>
           <input id="league-invite-code" name="inviteCode" className="league-code-input" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={10} minLength={10} pattern="[A-Fa-f0-9]{10}" required value={code} onChange={event => setCode(event.target.value.replace(/\s/g, '').toUpperCase())} />
@@ -124,25 +127,36 @@ function LeagueView({ league, lang, busy, titleId, titleRef, onBack, onRefresh, 
   const [confirmClose, setConfirmClose] = useState(false)
   const historical = Boolean(league.seasonId && league.seasonId !== league.activeSeasonId)
   const number = new Intl.NumberFormat(es ? 'es-ES' : 'en-US', { maximumFractionDigits: 2 })
+  const pochaPoints = league.ratingSystem === 'pocha_points'
+  const points = pochaPoints ? pochaLeaguePointsNumberFormat(lang) : number
   return <>
     <div className="leagues-heading"><button type="button" className="membership-text" disabled={busy} onClick={onBack}>← {es ? 'Mis ligas' : 'My leagues'}</button><button type="button" className="membership-text" disabled={busy} onClick={onRefresh}>{busy ? (es ? 'Actualizando…' : 'Refreshing…') : (es ? 'Actualizar' : 'Refresh')}</button></div>
     <header className="league-title"><span className="membership-eyebrow">{gameName(league.gameType)}{league.closedAt !== null && (es ? ' · CERRADA' : ' · CLOSED')}</span><h3 id={titleId} tabIndex={-1} ref={titleRef}>{league.name}</h3><p>{league.memberCount} {es ? (league.memberCount === 1 ? 'miembro' : 'miembros') : (league.memberCount === 1 ? 'member' : 'members')} · {league.gameCount} {es ? (league.gameCount === 1 ? 'partida completada' : 'partidas completadas') : (league.gameCount === 1 ? 'completed game' : 'completed games')}</p></header>
     {league.closedAt === null && !historical && <LeagueInviteLinks key={league.inviteCode} league={league} lang={lang} busy={busy} onRotate={onRotate} />}
     <LeagueSeasons league={league} lang={lang} busy={busy} historical={historical} onSelect={onSelectSeason} onStart={onStartSeason} />
-    <div className="league-ranking-heading"><h4>{es ? 'Clasificación' : 'Standings'}</h4><span>TrueSkill</span></div>
-    <p className="league-ranking-help"><a href={`/learn/${lang}/standings/#rating`}>{es ? 'Cómo funciona el ranking' : 'How league rankings work'}</a></p>
+    <div className="league-ranking-heading"><h4>{es ? 'Clasificación' : 'Standings'}</h4><span>{pochaPoints ? (es ? 'Puntos de liga' : 'League points') : 'TrueSkill'}</span></div>
+    <p className="league-ranking-help"><a href={`/learn/${lang}/standings/#${pochaPoints ? 'pocha' : 'rating'}`}>{es ? 'Cómo se calcula la clasificación' : 'How standings work'}</a></p>
     <ol className="league-standings">{league.standings.map(player => <li key={player.memberId} className={player.isMe ? 'is-me' : ''}>
-      <span className="league-rank" aria-label={player.rank === null ? (es ? 'Provisional' : 'Provisional') : (es ? 'Puesto ' : 'Rank ') + player.rank}>{player.rank ?? '—'}</span>
+      <span className="league-rank" aria-label={player.rank === null ? (pochaPoints ? (es ? 'Sin puesto' : 'Unranked') : 'Provisional') : (es ? 'Puesto ' : 'Rank ') + player.rank}>{player.rank ?? '—'}</span>
       <div className="league-player"><strong>{player.name}{player.isMe && <small>{es ? ' · tú' : ' · you'}</small>}</strong>
-        {player.provisional && <span>{player.isMe && !historical ? qualificationText(league.minGames - player.played, es) : 'Provisional'}</span>}
+        {player.provisional && <span>{pochaPoints ? (es ? 'Sin partidas' : 'No games yet') : player.isMe && !historical ? qualificationText(league.minGames - player.played, es) : 'Provisional'}</span>}
       </div>
-      <div className="league-points"><strong>{number.format(player.rating)}</strong><span>{es ? 'puntos' : 'points'}</span></div>
-      <dl className="league-player-stats"><div><dt>{es ? 'Jugadas' : 'Played'}</dt><dd>{player.played}</dd></div><div><dt>{es ? 'Ganadas' : 'Wins'}</dt><dd>{player.wins}</dd></div><div><dt>{es ? 'Victorias' : 'Win rate'}</dt><dd>{number.format(player.winRate)}%</dd></div><div><dt>{es ? 'Empates' : 'Draws'}</dt><dd>{player.draws}</dd></div></dl>
+      <div className="league-points"><strong>{points.format(player.rating)}</strong><span>{es ? 'puntos' : 'points'}</span></div>
+      <dl className={`league-player-stats${pochaPoints ? ' league-player-stats--points' : ''}`}>
+        <div><dt>{es ? (pochaPoints ? 'Partidas' : 'Jugadas') : 'Played'}</dt><dd>{player.played}</dd></div><div><dt>{es ? 'Ganadas' : 'Wins'}</dt><dd>{player.wins}</dd></div>
+        {!pochaPoints && <><div><dt>{es ? 'Victorias' : 'Win rate'}</dt><dd>{number.format(player.winRate)}%</dd></div><div><dt>{es ? 'Empates' : 'Draws'}</dt><dd>{player.draws}</dd></div></>}
+      </dl>
     </li>)}</ol>
     <h4>{es ? 'Últimas partidas' : 'Recent games'}</h4>
     {!league.recentGames.length ? <p className="membership-notice">{historical || league.closedAt !== null
       ? (es ? 'No hay partidas guardadas.' : 'No games were saved.')
-      : (es ? 'Todavía no hay partidas. Elegid esta liga antes de empezar.' : 'No games yet. Select this league before starting.')}</p> : <ol className="league-games">{league.recentGames.map(game => <li key={game.id}><details><summary><time dateTime={new Date(game.finishedAt).toISOString()}>{new Date(game.finishedAt).toLocaleDateString(es ? 'es-ES' : 'en-US', { day: 'numeric', month: 'short', year: 'numeric' })}</time><span>{game.playerCount} {es ? 'jugadores · Ver mesa' : 'players · View table'}</span></summary><ol>{[...game.players].sort((a, b) => a.position - b.position).map(player => <li key={player.memberId}><span>{player.position}. {player.name}</span><strong>{number.format(player.score)} pt</strong></li>)}</ol></details></li>)}</ol>}
+      : (es ? 'Todavía no hay partidas. Elegid esta liga antes de empezar.' : 'No games yet. Select this league before starting.')}</p> : <ol className="league-games">{league.recentGames.map(game => <li key={game.id}><details><summary><time dateTime={new Date(game.finishedAt).toISOString()}>{new Date(game.finishedAt).toLocaleDateString(es ? 'es-ES' : 'en-US', { day: 'numeric', month: 'short', year: 'numeric' })}</time><span>{game.playerCount} {es ? 'jugadores · Ver mesa' : 'players · View table'}</span></summary>
+        <ol>{[...game.players].sort((a, b) => a.position - b.position).map(player => <li key={player.memberId}>
+          <span>{player.position}. {player.name}</span>
+          <strong className="league-game-score">{number.format(player.score)} {pochaPoints ? (es ? 'pt de mesa' : 'table pts') : 'pt'}
+            {player.leaguePoints !== undefined && <small>{points.format(player.leaguePoints)} {es ? 'pt de liga' : 'league pts'}</small>}
+          </strong>
+        </li>)}</ol></details></li>)}</ol>}
     {league.isOwner && league.closedAt === null && !historical && <div className="league-close">
       {confirmClose ? <><strong>{es ? `¿Cerrar «${league.name}»?` : `Close “${league.name}”?`}</strong><p>{es ? 'Se conservarán la clasificación y el historial. No se admitirán nuevos miembros ni nuevas partidas; las que ya han empezado podrán terminar y contar.' : 'Standings and history will remain. New members and games will be blocked; games already started can still finish and count.'}</p><div className="leagues-entry-actions"><button type="button" className="membership-secondary" disabled={busy} onClick={async () => { if (await onClose()) setConfirmClose(false) }}>{es ? 'Sí, cerrar la liga' : 'Yes, close the league'}</button><button type="button" className="membership-text" disabled={busy} onClick={() => setConfirmClose(false)}>{es ? 'Cancelar' : 'Cancel'}</button></div></> : <button type="button" className="membership-text" disabled={busy} onClick={() => setConfirmClose(true)}>{es ? 'Cerrar esta liga' : 'Close this league'}</button>}
     </div>}

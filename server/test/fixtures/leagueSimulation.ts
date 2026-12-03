@@ -14,6 +14,24 @@ const accountId = (index: number) => `simulation-account-${index}`
 const seatId = (index: number) => `simulation-seat-${index}`
 const ALL = [0, 1, 2, 3, 4]
 
+/** Independent match points check using the final scores exposed by the real games. */
+export function expectedPochaMatchPoints(scores: readonly number[]): number[] {
+  const groups = [...new Set(scores)].sort((a, b) => b - a)
+  const range = groups[0] - groups[groups.length - 1]
+  return scores.map(score => {
+    const above = scores.filter(other => other > score).length
+    const tied = scores.filter(other => other === score).length
+    const positionPoints = Array.from({ length: tied }, (_, index) => scores.length - above - index)
+    const group = groups.indexOf(score)
+    const gapAbove = group === 0 ? 0 : groups[group - 1] - score
+    const gapBelow = group === groups.length - 1 ? 0 : score - groups[group + 1]
+    return positionPoints.reduce((sum, points) => sum + points, 0) / tied +
+      (range === 0 ? 0 : (gapBelow - gapAbove) / range / 4) + (above === 0 ? 1 : 0)
+  })
+}
+
+export const displayedPochaPoints = (points: number) => Math.round(points * 1_000) / 1_000
+
 export function simulationLeague(gameType: 'continental' | 'pocha'): StoredLeague {
   return { id: `simulation-${gameType}`, name: `Ejemplo ${gameType === 'pocha' ? 'Pocha' : 'Conti'}`, gameType,
     ownerAccountId: accountId(0), inviteCode: gameType === 'pocha' ? 'A1B2C3D4E5' : 'F1A2B3C4D5', createdAt: BASE, closedAt: null, minGames: 3, ratingVersion: 1,
@@ -98,6 +116,6 @@ export function createLeagueSimulations() {
     const stages = Array.from({ length: results.length + 1 }, (_, completed) => ({ completed,
       standings: buildLeagueTable(league, results.slice(0, completed)).standings.map(({ name, rank, rating, played, wins, draws, losses, winRate, provisional }) =>
         ({ name, rank, rating, played, wins, draws, losses, winRate, provisional })) }))
-    return { gameType, minGames: league.minGames, league, results, stages }
+    return { gameType, minGames: gameType === 'pocha' ? 1 : league.minGames, league, results, stages }
   })
 }

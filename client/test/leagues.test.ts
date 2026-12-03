@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { isLeagueDetail, isLeagueInvitation, isLeagueList, isLeagueResultReceipt, isLeagueSummary } from '../src/lib/leagues.ts'
+import { isLeagueDetail, isLeagueInvitation, isLeagueList, isLeagueResultReceipt, isLeagueSummary, pochaLeaguePointsNumberFormat } from '../src/lib/leagues.ts'
 import { forgetLeagueInvite, leagueAccountHash, parseLeagueAccountTarget, readLeagueInvite, rememberLeagueInvite } from '../src/lib/leagueLinks.ts'
 
 const summary = () => ({ id: 'league-1', name: 'Las cartas del domingo', gameType: 'pocha', createdAt: 1_000,
@@ -20,6 +20,21 @@ test('league responses support negative conservative ratings, provisional member
   assert.equal(isLeagueDetail({ ...detail(), closedAt: 3_000 }), true)
   const qualified = { ...detail(), minGames: 2, standings: detail().standings.map((row, index) => ({ ...row, rank: index + 1, provisional: false })) }
   assert.equal(isLeagueDetail(qualified), true)
+})
+
+test('Pocha points support three decimals, tied standings and per-game points on the member view', () => {
+  const sample = detail()
+  const game = sample.recentGames[0]
+  const pocha = { ...sample, ratingSystem: 'pocha_points', minGames: 1,
+    standings: sample.standings.map(row => ({ ...row, rank: 1, rating: 5, wins: 2, draws: 0, winRate: 100, provisional: false })),
+    recentGames: [{ ...game, players: game.players.map(player => ({ ...player, leaguePoints: 2.5 })) }],
+  }
+  assert.equal(isLeagueDetail(pocha), true)
+  assert.equal(isLeagueDetail({ ...pocha, gameType: 'continental' }), false)
+  assert.equal(isLeagueDetail({ ...pocha, minGames: 2 }), false)
+  assert.equal(isLeagueDetail({ ...pocha, recentGames: [{ ...game, players: game.players.map(row => ({ ...row, leaguePoints: '2.500' })) }] }), false)
+  assert.equal(pochaLeaguePointsNumberFormat('es').format(2.5), '2,500')
+  assert.equal(pochaLeaguePointsNumberFormat('en').format(2.5), '2.500')
 })
 
 test('a partial or duplicate league list is not shown as an empty successful response', () => {
@@ -97,4 +112,14 @@ test('league invitations and receipts are validated before displaying private in
   assert.equal(isLeagueResultReceipt({ ...base, status: 'counted', rating: { before: 16.8, after: 14.2, change: 2.6 } }), false)
   assert.equal(isLeagueResultReceipt({ ...base, status: 'not_counted', reason: 'participants_changed' }), true)
   assert.equal(isLeagueResultReceipt({ ...base, status: 'not_counted', reason: 'anything_else' }), false)
+})
+
+test('a Pocha receipt allows one thousandth of independent rounding with an explicit points marker', () => {
+  const league = { id: 'league-1', name: 'Domingo', gameType: 'pocha' }
+  const base = { matchId: 'match-1', league, status: 'counted', ratingSystem: 'pocha_points',
+    rating: { before: 3.111, after: 4.222, change: 1.112 } }
+  assert.equal(isLeagueResultReceipt(base), true)
+  assert.equal(isLeagueResultReceipt({ ...base, rating: { ...base.rating, change: 1.113 } }), false)
+  assert.equal(isLeagueResultReceipt({ ...base, league: { ...league, gameType: 'continental' } }), false)
+  assert.equal(isLeagueResultReceipt({ ...base, ratingSystem: undefined }), false)
 })

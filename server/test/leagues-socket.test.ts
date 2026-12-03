@@ -75,7 +75,7 @@ async function finish(h: Awaited<ReturnType<typeof harness>>, roomId: string, pl
 test('league selection uses the host and verified members; one real game survives concurrent joins, refresh and shutdown', async t => {
   const h = await harness(t)
   const a = await h.account('ana@league.example'), b = await h.account('bea@league.example'), c = await h.account('carla@league.example')
-  const league = (await h.api('', a.token, { name: 'Familia Pocha', gameType: 'pocha', minGames: 1 })).body
+  const league = (await h.api('', a.token, { name: 'Familia Pocha', gameType: 'pocha', minGames: 5 })).body
   assert.equal((await h.api(`/${league.id}`, c.token)).status, 404)
   assert.equal((await h.api('')).status, 401)
   const host = await h.peer(a.token), guest = await h.peer()
@@ -105,9 +105,13 @@ test('league selection uses the host and verified members; one real game survive
   assert.equal(response.cache, 'no-store')
   assert.equal(detail.gameCount, 1)
   assert.equal(detail.memberCount, 3)
+  assert.equal(detail.ratingSystem, 'pocha_points')
+  assert.equal(detail.minGames, 1)
   assert.deepEqual(detail.standings.map((r: any) => r.played).sort(), [0, 1, 1])
   assert.equal(detail.standings.reduce((n: number, r: any) => n + r.wins, 0), 1)
   assert.equal(detail.standings.find((r: any) => r.provisional)?.rank, null)
+  assert.deepEqual(detail.standings.filter((row: any) => row.played === 1).map((row: any) => [row.rank, row.rating]), [[1, 3.25], [2, 0.75]])
+  assert.deepEqual(detail.recentGames[0].players.map((row: any) => row.leaguePoints), [3.25, 0.75])
   assert.equal((await h.api(`/${league.id}`, c.token)).body.standings.find((r: any) => r.isMe).played, 0)
   for (const secret of [a.account.id, b.account.id, c.account.id, a.account.email, b.account.email, a.token]) {
     assert(!JSON.stringify(detail).includes(secret))
@@ -121,6 +125,7 @@ test('league selection uses the host and verified members; one real game survive
   const receipt = await h.api(`/results/${resultId}?roomId=${hj.roomId}`, a.token)
   assert.equal(receipt.status, 200)
   assert.equal(receipt.body.status, 'counted')
+  assert.equal(receipt.body.ratingSystem, 'pocha_points')
   assert.deepEqual(receipt.body.rating, { before: 0, after: detail.standings.find((row: any) => row.isMe).rating,
     change: detail.standings.find((row: any) => row.isMe).rating })
   assert.equal((await h.api(`/results/${resultId}`, b.token)).status, 200, 'the account pinned before the deal owns its receipt')
@@ -157,6 +162,8 @@ test('existing league games stay with the season pinned at the deal and Pocha ca
   assert.equal((await h.api(`/${league.id}`, a.token)).body.gameCount, 0)
   const archive = (await h.api(`/${league.id}?seasonId=${spring.seasonId}`, a.token)).body
   assert.equal(archive.gameCount, 1)
+  assert.equal(archive.ratingSystem, 'pocha_points')
+  assert.deepEqual(archive.standings.map((row: any) => row.rating), [3.25, 0.75])
   const receipt = await h.api(`/results/${archive.recentGames[0].id}`, a.token)
   assert.deepEqual(receipt.body.season, { id: spring.seasonId, name: 'Primavera' })
   t.mock.timers.tick(4100)

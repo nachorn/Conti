@@ -95,10 +95,16 @@ test('admin detail replays the real standings without requiring league membershi
   assert.equal(h.server.repository.getLeagueDetail('league-0', 'admin-account-0'), null, 'the admin is not a league member')
   const body: any = await (await h.call('/api/admin/leagues/league-0')).json()
   const expected = buildLeagueTable(h.gameData.leagues[0], h.gameData.results), league = body.league
-  assert.equal(league.gameCount, 3); assert.equal(league.memberCount, 2); assert.equal(league.ratingSystem, 'trueskill')
+  assert.equal(league.gameCount, 3); assert.equal(league.memberCount, 2); assert.equal(league.ratingSystem, 'pocha_points')
+  assert.equal(league.minGames, 1)
+  assert.deepEqual(league.standings.map((row: any) => [row.rank, row.rating, row.wins]), [[1, 9.75, 3], [2, 2.25, 0]])
   assert.deepEqual(league.standings, expected.standings.map(({ accountId, ...row }) => ({ ...row,
     joinedAt: h.gameData.leagues[0].members.find(member => member.id === row.memberId)!.joinedAt, isOwner: accountId === 'ordinary-account' })))
   assert.deepEqual(league.recentGames, expected.recentGames)
+  assert(league.recentGames.every((result: any) => result.players[0].leaguePoints === 3.25 && result.players[1].leaguePoints === 0.75))
+  const conti = (await (await h.call('/api/admin/leagues/league-1')).json() as any).league
+  assert.equal(conti.ratingSystem, 'trueskill')
+  assert.equal(conti.minGames, 2)
   const encoded = JSON.stringify(body)
   for (const field of ['inviteCode', 'accountId', 'ownerAccountId', 'private-account', 'private-other', 'ordinary-account', '@example.test', 'tokenHash', 'passwordHash', 'isMe']) assert.equal(encoded.includes(field), false, field)
   assert.equal(h.gameStore.saves, saves); assert.deepEqual(h.gameStore.value, before)

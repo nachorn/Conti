@@ -3,7 +3,7 @@ import { Room, type RoomSnapshot } from './room.js'
 import { MAX_SNAPSHOT_BYTES, SnapshotCapacityError, snapshotCapacity, type SnapshotStore } from './storage.js'
 import { restoreChat, type ChatMessage } from './roomChat.js'
 import { finishedPersonalMatch, parseGameResults, parsePersonalMatch, personalMatchParticipantsUnchanged, personalMatchStillEligible, personalStats, type DurableGameResult, type PersonalMatch, type PersonalStatsResponse } from './personalStats.js'
-import { activeLeagueSeasonId, buildLeagueTable, joinedLeague, leagueDetail, LeagueError, leagueInvitation, leagueSeasonWindows, leagueSelectionError, leagueStartError, leagueSummary, makeInviteCode, makeLeague, ORIGINAL_SEASON_ID, parseLeagues, roomLeagueSummary, startedLeagueSeason, validLeagueMatch, validateLeagueResult, type LeagueTable, type StoredLeague } from './leagues.js'
+import { activeLeagueSeasonId, buildLeagueTable, joinedLeague, leagueDetail, LeagueError, leagueInvitation, leagueMinimumGames, leagueRatingSystem, leagueSeasonWindows, leagueSelectionError, leagueStartError, leagueSummary, makeInviteCode, makeLeague, ORIGINAL_SEASON_ID, parseLeagues, roomLeagueSummary, startedLeagueSeason, validLeagueMatch, validateLeagueResult, type LeagueTable, type StoredLeague } from './leagues.js'
 import type { LeagueDetail, LeagueGameType, LeagueInvitation, LeagueResultReceipt, LeagueSummary, RoomLeagueSummary } from '../../shared/leagues.js'
 import type { MembershipAccount } from '../../shared/membership.js'
 import type { AdminGameSummary, AdminLeagueDetail, AdminLeaguesResponse, AdminLeagueSummary } from '../../shared/platformAdmin.js'
@@ -352,7 +352,8 @@ export class GameRepository {
       const results = this.seasonResults(league.id, seasonId)
       rating = buildLeagueTable(league, results, seasonId, matchId).receipts.get(matchId)?.get(accountId)
     }
-    return rating ? { ...base, status: 'counted', rating: { ...rating } } : null
+    return rating ? { ...base, status: 'counted', rating: { ...rating },
+      ...(league.gameType === 'pocha' ? { ratingSystem: 'pocha_points' } : {}) } : null
   }
 
   previewLeagueInvitation(accountId: string, code: unknown, expectedGameType?: unknown): LeagueInvitation {
@@ -391,7 +392,7 @@ export class GameRepository {
   private adminLeagueSummary(league: StoredLeague, gameCount: number): AdminLeagueSummary {
     return { id: league.id, name: league.name, gameType: league.gameType,
       ownerName: league.members.find(member => member.accountId === league.ownerAccountId)!.name,
-      createdAt: league.createdAt, closedAt: league.closedAt, minGames: league.minGames,
+      createdAt: league.createdAt, closedAt: league.closedAt, minGames: leagueMinimumGames(league),
       memberCount: league.members.length, gameCount }
   }
 
@@ -413,14 +414,15 @@ export class GameRepository {
     const league = this.leagues.get(id)
     if (!league) return null
     const table = this.getLeagueTable(league)
-    return { ...this.adminLeagueSummary(league, table.gameCount), ratingSystem: 'trueskill',
+    return { ...this.adminLeagueSummary(league, table.gameCount), ratingSystem: leagueRatingSystem(league.gameType),
       standings: table.standings.map(row => {
         const member = league.members.find(item => item.id === row.memberId)!
         return { memberId: row.memberId, name: row.name, rank: row.rank, rating: row.rating,
           played: row.played, wins: row.wins, draws: row.draws, losses: row.losses, winRate: row.winRate,
           provisional: row.provisional, joinedAt: member.joinedAt, isOwner: member.accountId === league.ownerAccountId }
       }), recentGames: table.recentGames.map(game => ({ id: game.id, finishedAt: game.finishedAt, playerCount: game.playerCount,
-        players: game.players.map(player => ({ memberId: player.memberId, name: player.name, position: player.position, score: player.score })) })) }
+        players: game.players.map(player => ({ memberId: player.memberId, name: player.name, position: player.position, score: player.score,
+          ...(player.leaguePoints === undefined ? {} : { leaguePoints: player.leaguePoints }) })) })) }
   }
 
   /** Call these mutations only from the same application queue as game actions. */

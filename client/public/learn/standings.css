@@ -3,7 +3,6 @@
   --paper: #f6f3e9;
   --ink: #142d23;
   --green: #092a20;
-  --muted: #46594f;
   --line: #d5ddd4;
   --accent: #e7c255;
 }
@@ -51,7 +50,8 @@ h1, h2 { font-family: Georgia, serif; font-weight: 600; line-height: 1.13; }
 h1 { font-size: clamp(2rem, 5vw, 3rem); margin: 0 0 .75rem; }
 h2 { font-size: clamp(1.4rem, 3vw, 1.85rem); margin: 0 0 .55rem; }
 p { margin: .65rem 0; }
-.intro { font-size: 1.12rem; }
+.game-links { display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
+.game-links a { display: inline-flex; align-items: center; min-height: 44px; }
 .rating-steps { padding-inline-start: 1.4rem; }
 .rating-steps li + li { margin-top: .45rem; }
 .rating-movement {
@@ -87,7 +87,6 @@ th, td {
 }
 thead { background: #eff2ed; }
 tbody th { font-weight: 600; }
-.note { color: var(--muted); font-size: .95rem; }
 .site-footer {
   display: flex;
   flex-wrap: wrap;

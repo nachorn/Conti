@@ -5,6 +5,7 @@ import type { MembershipAccount } from '../../shared/membership.js'
 import type { DurableGameResult, PersonalMatch } from './personalStats.js'
 import type { GameRepository } from './recovery.js'
 import { initialLeagueRating, updateLeagueRatings, leagueRatingPoints } from './leagueRating.js'
+import { addPochaLeaguePoints, comparePochaLeaguePoints, displayPochaLeaguePoints, pochaMatchPoints, ZERO_POCHA_LEAGUE_POINTS } from './pochaLeaguePoints.js'
 import { RateLimiter, requestLimit } from './security.js'
 import { accountCredential, type CookieAudience } from './portalSession.js'
 
@@ -94,7 +95,7 @@ export function makeLeague(leagues: Map<string, StoredLeague>, account: Identity
   const all = [...leagues.values()]
   if (all.length >= 2_000 || all.filter(l => l.ownerAccountId === account.id).length >= 20 || all.filter(l => l.members.some(m => m.accountId === account.id)).length >= 100) throw new LeagueError('league_limit', 429)
   return { id: randomUUID(), name: leagueName, gameType: input.gameType, ownerAccountId: account.id, inviteCode: makeInviteCode(leagues), createdAt: now, closedAt: null,
-    minGames: Number(minGames), ratingVersion: 1, members: [{ id: randomUUID(), accountId: account.id, name: name(account.name, 24) ? account.name : 'Jugador', joinedAt: now }] }
+    minGames: input.gameType === 'pocha' ? 1 : Number(minGames), ratingVersion: 1, members: [{ id: randomUUID(), accountId: account.id, name: name(account.name, 24) ? account.name : 'Jugador', joinedAt: now }] }
 }
 
 export function makeInviteCode(leagues: Map<string, StoredLeague>): string {
@@ -152,10 +153,13 @@ export function startedLeagueSeason(league: StoredLeague, requestedName: unknown
   return { ...league, seasons: [...seasons, { id: randomUUID(), name: seasonName, startedAt, memberCountAtStart: league.members.length }] }
 }
 
+export const leagueRatingSystem = (gameType: LeagueGameType) => gameType === 'pocha' ? 'pocha_points' : 'trueskill'
+export const leagueMinimumGames = (league: StoredLeague) => league.gameType === 'pocha' ? 1 : league.minGames
+
 export function leagueSummary(league: StoredLeague, account: string, gameCount: number): LeagueSummary {
   const activeSeasonId = activeLeagueSeasonId(league)
   return { id: league.id, name: league.name, gameType: league.gameType, createdAt: league.createdAt, closedAt: league.closedAt,
-    minGames: league.minGames, memberCount: league.members.length, gameCount, isOwner: league.ownerAccountId === account,
+    minGames: leagueMinimumGames(league), memberCount: league.members.length, gameCount, isOwner: league.ownerAccountId === account,
     ...(activeSeasonId ? { activeSeasonId } : {}) }
 }
 export function roomLeagueSummary(league: StoredLeague): RoomLeagueSummary {
@@ -214,52 +218,69 @@ export function buildLeagueTable(league: StoredLeague, results: Iterable<Durable
   // Membership is append-only. Remembering the roster size at the next opening
   // keeps the archive stable even when a new member joins during that same tick.
   const members = nextSeason ? league.members.slice(0, nextSeason.memberCountAtStart) : league.members
-  const ratings = new Map(members.map(m => [m.accountId, initialLeagueRating()]))
-  const rows = new Map(members.map(m => [m.accountId, { accountId: m.accountId, memberId: m.id, name: m.name, rank: null as number | null,
+  const pocha = league.gameType === 'pocha'
+  const ratings = new Map(pocha ? [] : members.map(m => [m.accountId, initialLeagueRating()]))
+  const points = new Map(pocha ? members.map(m => [m.accountId, ZERO_POCHA_LEAGUE_POINTS]) : [])
+  const rows = new Map<string, TableStanding>(members.map(m => [m.accountId, { accountId: m.accountId, memberId: m.id, name: m.name, rank: null,
     rating: 0, played: 0, wins: 0, draws: 0, losses: 0, winRate: 0, provisional: true }]))
   const receipts = new Map<string, Map<string, LeagueRatingChange>>()
   const recentStart = Math.max(0, games.length - 50)
   for (const [i, result] of games.entries()) {
     if (!validateLeagueResult(league, result)) throw new Error('Invalid league result participants')
-    const updated = updateLeagueRatings(result.players.map(p => ({ id: p.accountId!, ...ratings.get(p.accountId!)!, position: p.position })))
+    const awards = pocha ? pochaMatchPoints(result.players.map(player => player.score)) : null
+    const updated = awards ? null : updateLeagueRatings(result.players.map(p => ({ id: p.accountId!, ...ratings.get(p.accountId!)!, position: p.position })))
     const winners = result.players.filter(p => p.position === 1).length
     const receipt = i >= recentStart || result.id === receiptId ? new Map<string, LeagueRatingChange>() : undefined
     for (const player of result.players) {
       const accountId = player.accountId!
-      const rating = updated.get(accountId)!
-      if (receipt) {
-        const before = leagueRatingPoints(ratings.get(accountId)!)
-        const after = leagueRatingPoints(rating)
-        receipt.set(accountId, { before, after, change: Math.round((after - before) * 100) / 100 })
+      if (awards) {
+        const award = awards.get(player.score)!
+        const previous = points.get(accountId)!
+        const total = addPochaLeaguePoints(previous, award)
+        points.set(accountId, total)
+        receipt?.set(accountId, { before: displayPochaLeaguePoints(previous), after: displayPochaLeaguePoints(total), change: displayPochaLeaguePoints(award) })
+      } else {
+        const rating = updated!.get(accountId)!
+        if (receipt) {
+          const before = leagueRatingPoints(ratings.get(accountId)!)
+          const after = leagueRatingPoints(rating)
+          receipt.set(accountId, { before, after, change: Math.round((after - before) * 100) / 100 })
+        }
+        ratings.set(accountId, rating)
       }
-      ratings.set(accountId, rating)
       const row = rows.get(accountId)!
       row.played++
       if (player.position !== 1) row.losses++
-      else if (winners === 1) row.wins++
+      else if (pocha || winners === 1) row.wins++
       else row.draws++
     }
     if (receipt) receipts.set(result.id, receipt)
   }
+  const minimumGames = leagueMinimumGames(league)
   for (const row of rows.values()) {
-    row.rating = leagueRatingPoints(ratings.get(row.accountId)!)
-    row.provisional = row.played < league.minGames
+    row.rating = pocha ? displayPochaLeaguePoints(points.get(row.accountId)!) : leagueRatingPoints(ratings.get(row.accountId)!)
+    row.provisional = row.played < minimumGames
     row.winRate = row.played ? Math.round(row.wins / row.played * 1000) / 10 : 0
   }
-  const standings = [...rows.values()].sort((a, b) => Number(a.provisional) - Number(b.provisional) || b.rating - a.rating || b.wins - a.wins || b.winRate - a.winRate || a.memberId.localeCompare(b.memberId))
+  const compare = (a: TableStanding, b: TableStanding) => pocha
+    ? comparePochaLeaguePoints(points.get(b.accountId)!, points.get(a.accountId)!)
+    : b.rating - a.rating || b.wins - a.wins || b.winRate - a.winRate
+  const standings = [...rows.values()].sort((a, b) => Number(a.provisional) - Number(b.provisional) || compare(a, b) || a.memberId.localeCompare(b.memberId))
   let rank = 0
   for (let i = 0; i < standings.length; i++) {
     const row = standings[i], previous = standings[i - 1]
     if (row.provisional) continue
-    if (!previous || previous.rating !== row.rating || previous.wins !== row.wins || previous.winRate !== row.winRate) rank = i + 1
+    if (!previous || compare(previous, row) !== 0) rank = i + 1
     row.rank = rank
   }
   const recentGames = games.slice(recentStart).reverse().map(result => ({ id: result.id, finishedAt: result.finishedAt, playerCount: result.players.length,
-    players: result.players.map(p => ({ memberId: rows.get(p.accountId!)!.memberId, name: p.name, position: p.position, score: p.score })).sort((a, b) => a.position - b.position || a.memberId.localeCompare(b.memberId)) }))
+    players: result.players.map(p => ({ memberId: rows.get(p.accountId!)!.memberId, name: p.name, position: p.position, score: p.score,
+      ...(pocha ? { leaguePoints: receipts.get(result.id)!.get(p.accountId!)!.change } : {}) }))
+      .sort((a, b) => a.position - b.position || a.memberId.localeCompare(b.memberId)) }))
   return { standings, recentGames, gameCount: games.length, receipts }
 }
 export function leagueDetail(league: StoredLeague, table: LeagueTable, account: string, seasonId: string, seasons: LeagueSeason[]): LeagueDetail {
-  return { ...leagueSummary(league, account, table.gameCount), memberCount: table.standings.length, inviteCode: league.inviteCode, ratingSystem: 'trueskill', ratingVersion: 1,
+  return { ...leagueSummary(league, account, table.gameCount), memberCount: table.standings.length, inviteCode: league.inviteCode, ratingSystem: leagueRatingSystem(league.gameType), ratingVersion: 1,
     ...(seasons.length ? { seasonId, seasons } : {}),
     standings: table.standings.map(({ accountId, ...row }) => ({ ...row, isMe: accountId === account })), recentGames: structuredClone(table.recentGames) }
 }

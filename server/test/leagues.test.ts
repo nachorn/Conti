@@ -6,7 +6,7 @@ import { Room } from '../src/room.js'
 import { GameRepository, issueCredential, cloneRecord, type RoomRecord } from '../src/recovery.js'
 import { beginPersonalMatch, type DurableGameResult } from '../src/personalStats.js'
 import { buildLeagueTable, LeagueError, parseLeagues, registerLeagues, validLeagueMatch, type StoredLeague } from '../src/leagues.js'
-import { initialLeagueRating, updateLeagueRatings, leagueRatingPoints } from '../src/leagueRating.js'
+import { displayedPochaPoints, expectedPochaMatchPoints, simulationLeague } from './fixtures/leagueSimulation.js'
 import type { MembershipAccount } from '../../shared/membership.js'
 import type { SnapshotStore } from '../src/storage.js'
 
@@ -63,7 +63,8 @@ test('private league creation, code joins and ownership are durable, bounded and
   assert.equal(repo.listLeagues('stranger').length, 0)
   assert.equal(repo.getLeagueDetail(league.id, 'stranger'), null)
   const owner = repo.getLeagueDetail(league.id, account(0).id)!
-  assert.equal(owner.minGames, 5)
+  assert.equal(owner.minGames, 1)
+  assert.equal(owner.ratingSystem, 'pocha_points')
   assert.equal(owner.memberCount, 3)
   assert.equal(owner.isOwner, true)
   assert.match(owner.inviteCode, /^[A-F0-9]{10}$/)
@@ -74,9 +75,13 @@ test('private league creation, code joins and ownership are durable, bounded and
   const before = store.saves
   await repo.joinLeague(account(1), ' ' + owner.inviteCode.toLowerCase() + ' ')
   assert.equal(store.saves, before, 'join is idempotent')
+  store.value.leagues[0].minGames = 5 // Legacy snapshots retain their former threshold.
   const restored = new GameRepository(store)
   await restored.load()
   assert.deepEqual(restored.getLeagueDetail(league.id, account(0).id), owner)
+  assert.equal(restored.listLeagues(account(0).id)[0].minGames, 1)
+  assert.equal(store.value.leagues[0].minGames, 5)
+  assert.equal(store.saves, before, 'replaying the points table never rewrites the historical snapshot')
   await assert.rejects(restored.closeLeague(league.id, account(1).id), (e: unknown) => e instanceof LeagueError && e.code === 'league_owner_required')
   await assert.rejects(restored.closeLeague(league.id, 'stranger'), (e: unknown) => e instanceof LeagueError && e.code === 'league_not_found')
   await restored.closeLeague(league.id, account(0).id)
@@ -114,6 +119,8 @@ test('ten completed games with changing tables and all final places replay exact
     totalSeats += groups[i].length
   }
   const detail = repo.getLeagueDetail(league.id, account(0).id)!
+  assert.equal(detail.ratingSystem, 'pocha_points')
+  assert.equal(detail.minGames, 1)
   assert.equal(detail.gameCount, 10)
   assert.equal(detail.recentGames.length, 10)
   assert.equal(detail.standings.reduce((n, row) => n + row.played, 0), totalSeats)
@@ -121,14 +128,18 @@ test('ten completed games with changing tables and all final places replay exact
   assert(detail.standings.every(row => !row.provisional && row.rank !== null && Number.isFinite(row.rating)))
   assert.equal(store.value.results.length, 10)
   assert.equal(repo.getPersonalStats(account(0).id).overall.played, groups.filter(g => g.includes(0)).length)
-  const ratings = new Map(Array.from({ length: 6 }, (_, i) => [account(i).id, initialLeagueRating()]))
-  for (const result of [...store.value.results as DurableGameResult[]].sort((a, b) => a.finishedAt - b.finishedAt || a.id.localeCompare(b.id))) {
-    const updated = updateLeagueRatings(result.players.map(p => ({ id: p.accountId!, ...ratings.get(p.accountId!)!, position: p.position })))
-    for (const [key, value] of updated) ratings.set(key, value)
+  const points = new Map(Array.from({ length: 6 }, (_, i) => [account(i).id, 0]))
+  for (const result of store.value.results as DurableGameResult[]) {
+    const matchPoints = expectedPochaMatchPoints(result.players.map(player => player.score))
+    const recent = detail.recentGames.find(game => game.id === result.id)!
+    result.players.forEach((player, i) => {
+      points.set(player.accountId!, points.get(player.accountId!)! + matchPoints[i])
+      assert.equal(recent.players.find(row => row.name === player.name)?.leaguePoints, displayedPochaPoints(matchPoints[i]))
+    })
   }
   for (const row of detail.standings) {
     const member = store.value.leagues[0].members.find((m: any) => m.id === row.memberId)
-    assert.equal(row.rating, leagueRatingPoints(ratings.get(member.accountId)!))
+    assert.equal(row.rating, displayedPochaPoints(points.get(member.accountId)!))
   }
   await repo.commitRemovalBatch([...repo.records.keys()])
   await repo.saveShutdown([])
@@ -201,6 +212,8 @@ test('seasons are optional, freeze a started game and archive the roster and ran
   assert.equal(current.seasonId, summer.activeSeasonId)
   assert.equal(current.memberCount, 4)
   assert.equal(current.gameCount, 1)
+  assert.equal(current.ratingSystem, 'pocha_points')
+  assert(current.standings.filter(row => row.played === 1).every(row => !row.provisional && row.rank !== null))
   assert.equal(current.standings.filter(row => row.played === 0).length, 2)
   assert.deepEqual(current.seasons?.map(season => [season.name, season.gameCount]), [[null, 1], ['Primavera', 2], ['Verano', 1]])
   assert.equal(current.seasons?.[2].endedAt, null)
@@ -208,6 +221,9 @@ test('seasons are optional, freeze a started game and archive the roster and ran
   assert.equal(history.memberCount, 3)
   assert(history.standings.every(row => !row.isMe))
   assert.equal(history.gameCount, 2)
+  assert.equal(history.ratingSystem, 'pocha_points')
+  assert.equal(history.standings.find(row => row.name === account(2).name)?.played, 1)
+  assert.notEqual(history.standings.find(row => row.name === account(2).name)?.rank, null)
   const legacy = restored.getLeagueDetail(league.id, owner, 'original')!
   assert.equal(legacy.gameCount, 1)
   assert.equal(legacy.memberCount, 3)
@@ -223,7 +239,7 @@ test('seasons are optional, freeze a started game and archive the roster and ran
   await assert.rejects(new GameRepository(store).load(), /seasons require snapshot format v4/)
 })
 
-test('rating receipts describe the exact durable game, apply only to its players and survive room cleanup', async () => {
+test('Pocha points receipts describe the exact durable game, apply only to its players and survive room cleanup', async () => {
   const { store, repo, league } = await setup(3, 2)
   const accountId = account(0).id
   const first = playing(league.id, [0, 1], '1234')
@@ -231,6 +247,7 @@ test('rating receipts describe the exact durable game, apply only to its players
   await repo.commit('1234', first)
   const firstReceipt = repo.getLeagueResultReceipt(first.match!.id, accountId)
   assert(firstReceipt?.status === 'counted')
+  assert.equal(firstReceipt.ratingSystem, 'pocha_points')
   assert.equal(firstReceipt.rating.before, 0)
   assert.equal(repo.getLeagueResultReceipt(first.match!.id, account(2).id), null)
   const second = playing(league.id, [0, 1], '1235')
@@ -238,9 +255,14 @@ test('rating receipts describe the exact durable game, apply only to its players
   await repo.commit('1235', second)
   const secondReceipt = repo.getLeagueResultReceipt(second.match!.id, accountId)
   assert(secondReceipt?.status === 'counted')
+  assert.equal(secondReceipt.ratingSystem, 'pocha_points')
+  const [firstPoints, secondPoints] = (store.value.results as DurableGameResult[]).map(result =>
+    expectedPochaMatchPoints(result.players.map(player => player.score))[result.players.findIndex(player => player.accountId === accountId)])
+  assert.equal(firstReceipt.rating.after, displayedPochaPoints(firstPoints))
   assert.equal(secondReceipt.rating.before, firstReceipt.rating.after)
+  assert.equal(secondReceipt.rating.after, displayedPochaPoints(firstPoints + secondPoints))
   assert.equal(secondReceipt.rating.after, repo.getLeagueDetail(league.id, accountId)!.standings.find(row => row.isMe)?.rating)
-  assert.equal(secondReceipt.rating.change, Math.round((secondReceipt.rating.after - secondReceipt.rating.before) * 100) / 100)
+  assert.equal(secondReceipt.rating.change, displayedPochaPoints(secondPoints))
   assert.deepEqual(repo.getLeagueResultReceipt(first.match!.id, accountId), firstReceipt)
   assert(!JSON.stringify(secondReceipt).includes('account-'))
 
@@ -259,26 +281,60 @@ test('rating receipts describe the exact durable game, apply only to its players
   assert.deepEqual(restored.getLeagueResultReceipt(second.match!.id, accountId), secondReceipt)
 })
 
-test('ties use the complete final ranking and conservative provisional players do not take qualified places', async () => {
+test('Pocha counts each tied winner and shares league places when cumulative points are equal', async () => {
   const { store, repo, league } = await setup(4, 1)
   const game = playing(league.id, [0, 1, 2])
   game.room.pocha!.settings = { ...game.room.pocha!.settings, exactBidPoints: 0, trickPoints: 0, missPenalty: 0 }
   finish(game)
   await repo.commit('1234', game)
   const detail = repo.getLeagueDetail(league.id, account(0).id)!
-  assert.equal(detail.standings.reduce((n, row) => n + row.draws, 0), 3)
-  assert(detail.standings.slice(0, 3).every(row => row.rank !== null && !row.provisional && row.wins === 0 && row.winRate === 0))
-  // The reference factor graph approximates a multiway draw. Identical priors
-  // can differ by a few hundredths in conservative confidence, never by seats.
-  const drawRatings = detail.standings.slice(0, 3).map(row => row.rating)
-  assert(Math.max(...drawRatings) - Math.min(...drawRatings) < .05)
+  assert(detail.standings.slice(0, 3).every(row => row.rank === 1 && !row.provisional && row.wins === 1 && row.draws === 0 && row.rating === 3))
   assert.equal(detail.standings[3].rank, null)
   assert.equal(detail.standings[3].played, 0)
+  assert.equal(detail.standings[3].rating, 0)
+  assert(detail.recentGames[0].players.every(row => row.position === 1 && row.leaguePoints === 3))
   const original = store.value.leagues[0] as StoredLeague
   const reversed = structuredClone(store.value.results) as DurableGameResult[]
   reversed[0].players.reverse()
   const replay = buildLeagueTable(original, reversed)
   assert.deepEqual(replay.standings, buildLeagueTable(original, store.value.results).standings)
+})
+
+test('historical Pocha receipts round the points earned separately from the cumulative totals', async () => {
+  const league = simulationLeague('pocha'), store = new MemoryStore()
+  const results: DurableGameResult[] = [0, 1].map(index => ({ id: `historic-${index}`, gameType: 'pocha', leagueId: league.id,
+    startedAt: league.createdAt + 1 + index, finishedAt: league.createdAt + 2 + index,
+    players: league.members.slice(0, 3).map(({ accountId, name }, place) => ({ accountId, name, score: [100, 99, 0][place], position: place + 1 })) }))
+  store.value = { version: 3, savedAt: league.createdAt + 4, rooms: [], leagues: [league], results }
+  const snapshot = structuredClone(store.value)
+  const repo = new GameRepository(store)
+  await repo.load()
+  const first = repo.getLeagueResultReceipt('historic-0', league.ownerAccountId)
+  const second = repo.getLeagueResultReceipt('historic-1', league.ownerAccountId)
+  assert(first?.status === 'counted' && second?.status === 'counted')
+  assert.equal(second.ratingSystem, 'pocha_points')
+  assert.deepEqual(first.rating, { before: 0, after: 4.003, change: 4.003 })
+  assert.deepEqual(second.rating, { before: 4.003, after: 8.005, change: 4.003 })
+  const detail = repo.getLeagueDetail(league.id, league.ownerAccountId)!
+  assert.equal(detail.recentGames[0].players[0].leaguePoints, 4.003)
+  assert.equal(detail.standings[0].rating, 8.005)
+  assert.equal(store.saves, 0)
+  assert.deepEqual(store.value, snapshot)
+})
+
+test('Conti preserves TrueSkill draws and keeps nonparticipants outside the ranking', () => {
+  const league = { ...simulationLeague('continental'), minGames: 1 }
+  const result: DurableGameResult = { id: 'tie', gameType: 'continental', leagueId: league.id,
+    startedAt: league.createdAt + 1, finishedAt: league.createdAt + 2,
+    players: league.members.slice(0, 3).map(({ accountId, name }) => ({ accountId, name, score: 20, position: 1 })) }
+  const { standings, recentGames } = buildLeagueTable(league, [result])
+  assert(standings.slice(0, 3).every(row => row.rank !== null && !row.provisional && row.wins === 0 && row.draws === 1 && row.winRate === 0))
+  assert(standings.slice(3).every(row => row.rank === null && row.provisional && row.played === 0))
+  // The approximation in the factor graph can cause small differences within a multiway draw.
+  const drawRatings = standings.slice(0, 3).map(row => row.rating)
+  assert(Math.max(...drawRatings) - Math.min(...drawRatings) < .05)
+  assert(recentGames[0].players.every(row => row.leaguePoints === undefined))
+  assert.deepEqual(buildLeagueTable(league, [{ ...result, players: [...result.players].reverse() }]).standings, standings)
 })
 
 test('leagues never claim old or unrelated games and snapshots reject broken membership references', async () => {

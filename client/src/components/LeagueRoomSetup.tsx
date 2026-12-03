@@ -48,7 +48,7 @@ export function LeagueRoomSetup({ token, roomLeague, gameType, isHost, connected
     </> : <p><strong>{roomLeague?.name ?? (es ? 'Partida amistosa' : 'Friendly game')}</strong></p>}
     <p id="room-league-help">{roomLeague ? roomLeague.closedAt !== null
       ? (es ? 'Esta liga está cerrada. El anfitrión debe elegir otra liga o una partida amistosa para empezar.' : 'This league is closed. The host must choose another league or a friendly game to start.')
-      : (es ? 'Todos deben iniciar sesión y unirse a esta liga antes de empezar. El resultado completo actualizará la clasificación TrueSkill.' : 'Everyone must sign in and join this league before starting. The completed result will update the TrueSkill standings.')
+      : (es ? 'Todos deben iniciar sesión y unirse a esta liga antes de empezar. Al terminar se actualizará la clasificación.' : 'Everyone must sign in and join this league before starting. The standings update when the game ends.')
       : (es ? 'Juega con invitados o con cuentas. El anfitrión puede elegir una liga antes de empezar.' : 'Play with guests or accounts. The host can choose a league before starting.')}</p>
     <p><a href={`/learn/${lang}/standings/#eligible`}>{es ? 'Qué partidas cuentan para la liga' : 'Which games count towards the league'}</a></p>
     {!token && <button type="button" className="membership-text" disabled={!connected} onClick={onOpenAccount}>{es ? 'Entrar o crear una cuenta' : 'Sign in or create an account'}</button>}

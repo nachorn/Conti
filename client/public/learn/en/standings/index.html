@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="How TrueSkill works out your rating, when you get a league place, and how ties are settled.">
+<meta name="description" content="How league points add up in Pocha and how TrueSkill works in Conti.">
 <meta name="theme-color" content="#092a20">
-<title>How your league ranking works · NRN Play</title>
+<title>How your league standings work · NRN Play</title>
 <link rel="canonical" href="https://nrnplay.com/learn/en/standings/">
 <link rel="alternate" hreflang="es" href="https://nrnplay.com/learn/es/standings/">
 <link rel="alternate" hreflang="en" href="https://nrnplay.com/learn/en/standings/">
@@ -18,10 +18,21 @@
   <a class="language" href="/learn/es/standings/" lang="es" hreflang="es">Español</a>
 </header>
 <main id="main-content">
-  <h1>How your league ranking works</h1>
-  <p class="intro">TrueSkill works out your league rating from the games you play. Each league has its own standings.</p>
+  <h1>How your league standings work</h1>
+  <nav class="game-links" aria-label="Games"><a href="#pocha">Pocha</a><a href="#rating">Conti</a></nav>
+  <section id="pocha">
+    <h2>Pocha league points</h2>
+    <p>You get a place after your first game. Each game you play adds to your league total. When you sit out, your total stays the same.</p>
+    <ol class="rating-steps">
+      <li><strong>Place.</strong> First place gets as many points as there are players. Each place below gets one point less. Tied players get the average of the points for the places they share.</li>
+      <li><strong>Margin.</strong> Take the gap to the next distinct score below and subtract the gap to the one above. Divide by the gap between the highest and lowest scores, then multiply by 0.25. A missing neighbour counts as zero. If everyone ties, the adjustment is zero.</li>
+      <li><strong>Win.</strong> Every player with the highest table score gets an extra point.</li>
+    </ol>
+    <p class="rating-movement" data-example="pocha-points">With table scores of 80, 50 and 50, first place earns <data value="4.250">4.250</data> league points. The tied players earn <data value="1.250">1.250</data> each.</p>
+    <p>The highest total goes first. Players with the same total share their place. Totals are shown to three decimal places.</p>
+  </section>
   <section id="rating">
-    <h2 id="results">Why does my rating go up or down?</h2>
+    <h2 id="results">Conti with TrueSkill</h2>
     <p>It depends on <strong>where you finished, who you played and whether anyone tied</strong>. Finishing ahead of a favourite usually helps more than beating a lower-rated player. With the same opponents and the same finishing order, winning by 1 point or 50 counts the same.</p>
     <p>TrueSkill estimates your level and subtracts a margin for uncertainty. At first it knows little about you. More games usually shrink that margin, so your rating can rise even when you don’t win.</p>
   </section>
@@ -36,7 +47,7 @@
   </section>
   <section>
     <h2 id="provisional">When do I get a place?</h2>
-    <p>Each league sets a minimum number of games per player. Your rating moves from the first game. Until you meet the minimum, you’re <strong>provisional</strong>.</p>
+    <p>Each Conti league sets a minimum number of games per player. Your rating moves from the first game. Until you meet the minimum, you’re <strong>provisional</strong>.</p>
     <p id="order">The highest rating goes first. If players have the same rating, more wins come first, followed by the higher win percentage. If all three are equal, they share the place.</p>
     <table id="example" data-example="league-standings">
       <caption>Example with a 3-game minimum</caption>
@@ -47,8 +58,8 @@
       </tbody>
     </table>
     <p>Bruno has a place. Eva still needs one more game, even though her rating is higher.</p>
-    <p id="eligible" class="note">For a game to count, the host picks the league before starting and everyone finishes on their member account, without bots or anyone leaving.</p>
   </section>
+  <section id="eligible"><h2>Which games count</h2><p>The host picks the league before starting and everyone finishes on their member account, without bots or anyone leaving.</p></section>
 </main>
 <footer class="site-footer"><a href="/account">My dashboard</a><a href="/learn/en/help/">Help</a></footer>
 </body>

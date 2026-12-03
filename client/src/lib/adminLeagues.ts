@@ -1,5 +1,6 @@
 import type { AdminLeagueDetail, AdminLeagueSummary, AdminLeaguesResponse } from '@shared/platformAdmin'
 import { adminFetch } from './adminApi.ts'
+import { isPochaLeaguePointValue } from './leagues.ts'
 
 export type LeagueFilters = { q: string; gameType: '' | 'continental' | 'pocha'; status: 'all' | 'active' | 'closed'; offset: number }
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
@@ -26,7 +27,11 @@ export function readAdminLeagues(raw: unknown): AdminLeaguesResponse | null {
 export function readAdminLeagueDetail(raw: unknown): AdminLeagueDetail | null {
   if (!object(raw) || !time(raw.generatedAt) || !object(raw.league)) return null
   const value = raw.league, summary = readSummary(value)
-  if (!summary || value.ratingSystem !== 'trueskill' || !Array.isArray(value.standings) || value.standings.length !== summary.memberCount ||
+  const { ratingSystem } = value
+  if (ratingSystem !== 'trueskill' && ratingSystem !== 'pocha_points') return null
+  const pochaPoints = ratingSystem === 'pocha_points'
+  if (!summary || (pochaPoints && (summary.gameType !== 'pocha' || summary.minGames !== 1)) ||
+    !Array.isArray(value.standings) || value.standings.length !== summary.memberCount ||
     !Array.isArray(value.recentGames) || value.recentGames.length > 50 || value.recentGames.length > summary.gameCount) return null
   const standings: AdminLeagueDetail['standings'] = [], recentGames: AdminLeagueDetail['recentGames'] = []
   for (const row of value.standings) {
@@ -35,6 +40,7 @@ export function readAdminLeagueDetail(raw: unknown): AdminLeagueDetail | null {
       row.played !== Number(row.wins) + Number(row.draws) + Number(row.losses) || Number(row.played) > summary.gameCount ||
       typeof row.winRate !== 'number' || !Number.isFinite(row.winRate) || row.winRate < 0 || row.winRate > 100 ||
       typeof row.provisional !== 'boolean' || typeof row.isOwner !== 'boolean' || !time(row.joinedAt) || row.joinedAt < summary.createdAt) return null
+    if (pochaPoints && (!isPochaLeaguePointValue(row.rating) || row.provisional !== (row.played === 0) || row.provisional !== (row.rank === null))) return null
     standings.push({ memberId: row.memberId, name: row.name, rank: row.rank as number | null, rating: row.rating,
       played: Number(row.played), wins: Number(row.wins), draws: Number(row.draws), losses: Number(row.losses), winRate: row.winRate,
       provisional: row.provisional, joinedAt: row.joinedAt, isOwner: row.isOwner })
@@ -48,13 +54,16 @@ export function readAdminLeagueDetail(raw: unknown): AdminLeagueDetail | null {
     for (const player of game.players) {
       if (!object(player) || !id(player.memberId) || !members.has(player.memberId) || !text(player.name, 24) || !count(player.position) ||
         player.position < 1 || player.position > game.playerCount || typeof player.score !== 'number' || !Number.isFinite(player.score)) return null
-      players.push({ memberId: player.memberId, name: player.name, position: player.position, score: player.score })
+      const { leaguePoints } = player
+      if (leaguePoints !== undefined && (!pochaPoints || !isPochaLeaguePointValue(leaguePoints))) return null
+      players.push({ memberId: player.memberId, name: player.name, position: player.position, score: player.score,
+        ...(typeof leaguePoints === 'number' ? { leaguePoints } : {}) })
     }
     if (new Set(players.map(player => player.memberId)).size !== players.length) return null
     recentGames.push({ id: game.id, finishedAt: game.finishedAt, playerCount: game.playerCount, players })
   }
   if (new Set(recentGames.map(game => game.id)).size !== recentGames.length) return null
-  return { ...summary, ratingSystem: 'trueskill', standings, recentGames }
+  return { ...summary, ratingSystem, standings, recentGames }
 }
 
 interface LeaguesState { list: AdminLeaguesResponse | null; detail: AdminLeagueDetail | null; selected: string | null; loading: boolean; loadingDetail: boolean; error: 'list' | 'detail' | 'missing' | null }
